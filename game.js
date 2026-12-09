@@ -704,6 +704,7 @@
     resultTitle: document.querySelector("#resultTitle"),
     resultCopy: document.querySelector("#resultCopy"),
     resultPrimary: document.querySelector("#resultPrimary"),
+    resultMenuButton: document.querySelector("#resultMenuButton"),
     levelList: document.querySelector("#levelList")
   };
   const heatMapContext = elements.heatMapCanvas.getContext("2d");
@@ -1286,13 +1287,18 @@
     saveProgress(completedLevel.id + 1);
     setScreen(GAME_STATES.LEVEL_COMPLETED);
     elements.resultEyebrow.innerHTML = '<span class="eyebrow-line"></span> CHAMBER REPORT';
-    elements.resultTitle.innerHTML = "SPECTRUM<br><span>MAPPED</span>";
-    elements.resultCopy.textContent = `${completedLevel.title} complete. Total score ${String(state.score + rhythmManager.score).padStart(6, "0")}; rhythm ${String(rhythmManager.score).padStart(6, "0")}; best combo ${rhythmManager.bestCombo}. Personal best ${String(result.bestScore).padStart(6, "0")} · ${result.bestCombo} combo · ${result.bestCoverage}% surveyed · ${result.completions} completions. Progress saved; additional chambers are coming soon.`;
-    elements.resultPrimary.textContent = "RETURN TO ARCHIVE";
+    elements.resultTitle.innerHTML = completedLevel.id === 1
+      ? "TRAINING<br><span>COMPLETE</span>" : "SPECTRUM<br><span>MAPPED</span>";
+    const nextLevel = LEVELS[state.levelIndex + 1];
+    const progressMessage = nextLevel ? `Level 0${nextLevel.id} unlocked and progress saved.`
+      : "All five chambers complete. Progress saved.";
+    elements.resultCopy.textContent = `${completedLevel.title} objective complete. Total score ${String(state.score + rhythmManager.score).padStart(6, "0")}; rhythm ${String(rhythmManager.score).padStart(6, "0")}; best combo ${rhythmManager.bestCombo}. Personal best ${String(result.bestScore).padStart(6, "0")} · ${result.bestCombo} combo · ${result.bestCoverage}% surveyed · ${result.completions} completions. ${progressMessage}`;
+    elements.resultPrimary.textContent = "CONTINUE TO ARCHIVE";
     elements.resultPrimary.onclick = () => {
       renderLevelList();
       setScreen(GAME_STATES.LEVEL_SELECT);
     };
+    elements.resultMenuButton.textContent = completedLevel.id === 1 ? "REPLAY TRAINING" : "REPLAY CHAMBER";
   }
 
   function endGame(reason) {
@@ -1304,6 +1310,7 @@
     elements.resultCopy.textContent = `${reason} Your current spectrum score was ${String(state.score + rhythmManager.score).padStart(6, "0")}. Personal best ${String(result.bestScore).padStart(6, "0")} · ${result.bestCombo} combo · ${result.bestCoverage}% surveyed.`;
     elements.resultPrimary.innerHTML = 'RETRY CHAMBER <span>↗</span>';
     elements.resultPrimary.onclick = () => startLevel(state.levelIndex);
+    elements.resultMenuButton.textContent = "RETURN TO MAIN MENU";
   }
 
   function angleDifference(a, b) {
@@ -2264,7 +2271,10 @@
     inputManager.clearHeld();
     setScreen(GAME_STATES.MAIN_MENU);
   });
-  document.querySelector("#resultMenuButton").addEventListener("click", () => setScreen(GAME_STATES.MAIN_MENU));
+  elements.resultMenuButton.addEventListener("click", () => {
+    if (state.screen === GAME_STATES.LEVEL_COMPLETED) startLevel(state.levelIndex);
+    else setScreen(GAME_STATES.MAIN_MENU);
+  });
 
   resizeCanvas();
   updateSettingsUI();
