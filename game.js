@@ -25,11 +25,11 @@
     { intervalsMs: [1250, 950, 1500, 1100, 850, 1700], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 }
   ];
   const LEVELS = [
-    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, max: 100 } },
-    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, max: 100 } },
-    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, max: 100 } },
-    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, max: 100 } },
-    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, max: 100 } }
+    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2, max: 100 } },
+    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2.2, max: 100 } },
+    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, warning: 62, critical: 88, recovery: 56, lockoutSeconds: 2.5, max: 100 } },
+    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, warning: 62, critical: 86, recovery: 55, lockoutSeconds: 2.8, max: 100 } },
+    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, warning: 60, critical: 84, recovery: 54, lockoutSeconds: 3, max: 100 } }
   ];
   const ENVIRONMENT_THEMES = [
     { layout: "clean", background: ["#0b202b", "#071018"], glow: "rgba(59, 182, 183, .18)", accent: "#62f4e3", secondary: "#389fff", warm: "#ff9a57", warning: "#ff765e", particles: "#76f8e9" },
@@ -65,6 +65,8 @@
       this.temperatureConfig = config;
       this.temperature = config.ambient;
       this.continuousUseTime = 0;
+      this.overheated = false;
+      this.lockoutRemaining = 0;
     }
 
     updateTemperature(dt, active, nearAnode, coolingSwitchActive) {
@@ -79,6 +81,15 @@
       } else {
         this.continuousUseTime = 0;
         this.temperature = Math.max(config.ambient, this.temperature - config.coolRate * dt);
+      }
+      if (!this.overheated && this.temperature >= config.critical) {
+        this.overheated = true;
+        this.lockoutRemaining = config.lockoutSeconds;
+      } else if (this.overheated) {
+        this.lockoutRemaining = Math.max(0, this.lockoutRemaining - dt);
+        if (this.lockoutRemaining === 0 && this.temperature <= config.recovery) {
+          this.overheated = false;
+        }
       }
     }
 
@@ -425,6 +436,8 @@
     hudSensorAngle: document.querySelector("#hudSensorAngle"),
     hudSensorPosition: document.querySelector("#hudSensorPosition"),
     hudTemperature: document.querySelector("#hudTemperature"),
+    temperatureCard: document.querySelector(".temperature-card"),
+    temperatureWarning: document.querySelector("#temperatureWarning"),
     temperatureFill: document.querySelector("#temperatureFill"),
     pulseReadout: document.querySelector(".pulse-readout"),
     pulseStatus: document.querySelector("#pulseStatus"),
@@ -568,9 +581,16 @@
 
     setActivationSource(source, active) {
       const wasActive = state.sensor.active;
+      if (active && state.screen === GAME_STATES.PLAYING && state.sensor.overheated) {
+        this.activationSources.delete(source);
+        state.detectionStatus = "OVERHEAT LOCKOUT · COOLING REQUIRED";
+        updateHud();
+        return;
+      }
       if (active && state.screen === GAME_STATES.PLAYING) this.activationSources.add(source);
       else this.activationSources.delete(source);
-      state.sensor.active = this.activationSources.size > 0 && state.screen === GAME_STATES.PLAYING;
+      state.sensor.active = this.activationSources.size > 0 && state.screen === GAME_STATES.PLAYING
+        && !state.sensor.overheated;
       elements.touchActivateButton.setAttribute("aria-pressed", String(state.sensor.active));
       if (!wasActive && state.sensor.active) {
         const timingResult = rhythmManager.recordActivation();
@@ -652,7 +672,7 @@
 
       if (["w", "a", "s", "d", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "q", "e"].includes(key)) {
         this.keys.add(key);
-      } else if (key === " ") {
+      } else if (key === " " && !event.repeat) {
         this.setActivationSource("keyboard-space", true);
       } else if (!event.repeat && (key === "1" || key === "2")) {
         activateSwitch(key);
@@ -679,10 +699,14 @@
 
     clearHeld() {
       this.keys.clear();
+      this.clearActivation();
+      if (state.screen === GAME_STATES.PLAYING || state.screen === GAME_STATES.PAUSED) updateHud();
+    }
+
+    clearActivation() {
       this.activationSources.clear();
       state.sensor.active = false;
       elements.touchActivateButton.setAttribute("aria-pressed", "false");
-      if (state.screen === GAME_STATES.PLAYING || state.screen === GAME_STATES.PAUSED) updateHud();
     }
 
     onWindowBlur() {
@@ -918,16 +942,30 @@
     const seconds = Math.max(0, Math.ceil(state.remaining));
     elements.hudTimer.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
     const angle = Math.round(((state.sensor.angle * 180 / Math.PI) % 360 + 360) % 360);
-    elements.hudSensorStatus.textContent = state.sensor.active ? "ACTIVE" : "IDLE";
     elements.hudSensorStatus.classList.toggle("is-active", state.sensor.active);
     elements.hudSensorAngle.textContent = `ANGLE ${String(angle).padStart(3, "0")}°`;
     elements.hudSensorPosition.textContent = `X ${Math.round(state.sensor.x * 100)}% Y ${Math.round(state.sensor.y * 100)}%`;
     elements.hudTemperature.textContent = `${Math.round(state.sensor.temperature)}°C`;
-    const heat = Math.max(0, Math.min(100, (state.sensor.temperature - 20) / 0.8));
+    const temperatureConfig = state.sensor.temperatureConfig;
+    const warning = state.sensor.temperature >= temperatureConfig.warning;
+    const critical = state.sensor.temperature >= temperatureConfig.critical || state.sensor.overheated;
+    const heat = Math.max(0, Math.min(100,
+      (state.sensor.temperature - temperatureConfig.ambient)
+        / (temperatureConfig.critical - temperatureConfig.ambient) * 100));
     elements.temperatureFill.style.width = `${heat}%`;
-    const hot = state.sensor.temperature >= 65;
-    elements.temperatureFill.style.background = hot ? "var(--orange)" : "var(--cyan)";
-    elements.temperatureFill.style.boxShadow = hot ? "0 0 8px var(--orange)" : "0 0 8px var(--cyan)";
+    const temperatureColor = critical ? "#ff5b56" : warning ? "var(--orange)" : "var(--cyan)";
+    elements.temperatureFill.style.background = temperatureColor;
+    elements.temperatureFill.style.boxShadow = `0 0 8px ${temperatureColor}`;
+    elements.temperatureCard.classList.toggle("is-warning", warning);
+    elements.temperatureCard.classList.toggle("is-critical", critical);
+    elements.temperatureWarning.hidden = !warning && !state.sensor.overheated;
+    elements.temperatureWarning.textContent = state.sensor.overheated
+      ? `LOCKOUT · COOL TO ${temperatureConfig.recovery}°C`
+      : warning ? "HIGH TEMP · COOL SOON" : "";
+    elements.temperatureWarning.classList.toggle("is-critical", critical);
+    elements.hudSensorStatus.textContent = state.sensor.overheated
+      ? "LOCKED" : state.sensor.active ? "ACTIVE" : "IDLE";
+    elements.hudSensorStatus.classList.toggle("is-locked", state.sensor.overheated);
     elements.pulseReadout.classList.toggle("beat", state.beatFlash > 0);
     elements.pulseStatus.textContent = state.emp.active ? "EMP LOCK"
       : state.sensor.active ? "SCANNING" : "READY";
@@ -1111,6 +1149,7 @@
     sensor.update(dt, state.keys, state.pointer, state.dimensions.width, state.dimensions.height);
     state.sources.forEach((source) => source.update(dt));
     let nearAnode = false;
+    const wasOverheated = sensor.overheated;
     if (sensor.active && !state.emp.active) {
       for (const anode of state.anodes) {
         const dx = anode.x * state.dimensions.width - sensor.x * state.dimensions.width;
@@ -1125,6 +1164,12 @@
     }
     sensor.updateTemperature(dt, sensor.active && !state.emp.active, nearAnode,
       Boolean(state.switches[0] && state.switches[0].active));
+    if (!wasOverheated && sensor.overheated) {
+      inputManager.clearActivation();
+      state.detectionStatus = "OVERHEAT LOCKOUT · COOLING REQUIRED";
+    } else if (wasOverheated && !sensor.overheated) {
+      state.detectionStatus = "SENSOR RECOVERED · READY";
+    }
 
     if (sensor.temperature >= 100) {
       endGame("Sensor temperature exceeded the safe limit.");

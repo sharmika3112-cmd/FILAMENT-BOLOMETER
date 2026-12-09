@@ -135,6 +135,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .temperature-card { min-width: 150px; flex: 1; }
 .temperature-heading { display: flex; justify-content: space-between; align-items: center; }
 .temperature-heading strong { font-family: "DM Mono", monospace; font-size: 11px; }
+.temperature-warning { display: block; min-height: 9px; color: var(--orange); font: 6px "DM Mono", monospace; letter-spacing: .06em; text-align: right; }
+.temperature-warning[hidden] { display: none; }
+.temperature-warning.is-critical { color: #ff6b64; animation: warning-pulse .65s ease-in-out infinite alternate; }
+.sensor-status.is-locked { color: #ff6b64 !important; text-shadow: 0 0 10px rgba(255, 91, 86, .55); }
 .temperature-track { height: 3px; margin-top: 6px; background: rgba(230, 245, 241, .14); }
 .temperature-track span { display: block; width: 15%; height: 100%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); transition: width .15s, background .15s; }
 .icon-button {
@@ -313,6 +317,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 @keyframes score-flash {
   0% { color: #fff; transform: scale(1.12); text-shadow: 0 0 12px var(--orange); }
   100% { color: var(--cyan); transform: scale(1); text-shadow: none; }
+}
+@keyframes warning-pulse {
+  from { opacity: .65; }
+  to { opacity: 1; text-shadow: 0 0 8px rgba(255, 91, 86, .7); }
 }
 .game-frame.is-playing #gameCanvas { cursor: none; touch-action: none; }
 .controls-guide {
