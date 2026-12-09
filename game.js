@@ -543,9 +543,10 @@
       this.patternIndex = 0;
       this.nextAt = config.enabled ? config.firstPulseAt : Infinity;
       this.lastSwitch = null;
+      this.lockedSwitchId = null;
     }
 
-    update(dt) {
+    update(dt, lastSwitchId) {
       const events = { warning: false, started: false, ended: false };
       if (!this.config.enabled) return events;
 
@@ -554,6 +555,7 @@
         this.remaining = Math.max(0, this.remaining - dt);
         if (this.remaining === 0) {
           this.active = false;
+          this.lockedSwitchId = null;
           this.nextAt += this.config.intervals[this.patternIndex % this.config.intervals.length];
           this.patternIndex += 1;
           events.ended = true;
@@ -570,6 +572,7 @@
         this.active = true;
         this.warningActive = false;
         this.remaining = this.config.duration;
+        this.lockedSwitchId = lastSwitchId;
         events.started = true;
       }
       return events;
@@ -1029,8 +1032,8 @@
       contactDamage: level.anodeConfig.damage
     }));
     state.switches = [
-      { id: "COOLING", x: 0.12, y: 0.81, locked: false, active: false },
-      { id: "GAIN", x: 0.88, y: 0.81, locked: false, active: false }
+      { id: "COOLING", x: 0.12, y: 0.81, locked: false, lockedRemaining: 0, active: false },
+      { id: "GAIN", x: 0.88, y: 0.81, locked: false, lockedRemaining: 0, active: false }
     ];
     state.mappedSources = 0;
     state.detectionStatus = "AIM AT A SIGNATURE";
@@ -1138,8 +1141,13 @@
       ? "LOCKED" : state.sensor.active ? "ACTIVE" : "IDLE";
     elements.hudSensorStatus.classList.toggle("is-locked", state.sensor.overheated);
     elements.pulseReadout.classList.toggle("beat", state.beatFlash > 0);
-    elements.pulseStatus.textContent = state.emp.active ? "EMP LOCK"
-      : state.sensor.active ? "SCANNING" : "READY";
+    const lockedSwitch = state.switches.find((labSwitch) => labSwitch.locked);
+    elements.pulseStatus.textContent = lockedSwitch
+      ? `${lockedSwitch.id} LOCK · ${lockedSwitch.lockedRemaining.toFixed(1)}s`
+      : state.emp.warningActive ? `EMP IN ${state.emp.getWarningRemaining().toFixed(1)}s`
+        : state.sensor.active ? "SCANNING" : "READY";
+    elements.pulseReadout.classList.toggle("is-emp", Boolean(lockedSwitch));
+    elements.pulseReadout.classList.toggle("is-warning", state.emp.warningActive);
     const rhythmProgress = rhythmManager.getProgress();
     elements.rhythmSpeed.textContent = `${rhythmManager.getBeatsPerMinute()} BPM`;
     elements.rhythmProgressTrack.style.setProperty("--pulse-position", `${94 - rhythmProgress * 44}%`);
@@ -1272,7 +1280,7 @@
   }
 
   function activateSwitch(key) {
-    if (state.screen !== GAME_STATES.PLAYING || state.emp.active) return;
+    if (state.screen !== GAME_STATES.PLAYING) return;
     const labSwitch = state.switches[Number(key) - 1];
     if (!labSwitch || labSwitch.locked) {
       if (labSwitch && labSwitch.locked) elements.pulseStatus.textContent = "LOCKED";
@@ -1304,7 +1312,17 @@
     rhythmManager.update(dt);
     if (state.screen !== GAME_STATES.PLAYING) return;
 
-    state.emp.update(dt);
+    const empEvents = state.emp.update(dt, state.emp.lastSwitch);
+    if (empEvents.started || empEvents.ended) {
+      state.switches.forEach((labSwitch) => {
+        labSwitch.locked = empEvents.started && labSwitch.id === state.emp.lockedSwitchId;
+        labSwitch.lockedRemaining = labSwitch.locked ? state.emp.remaining : 0;
+      });
+    } else if (state.emp.active) {
+      state.switches.forEach((labSwitch) => {
+        if (labSwitch.locked) labSwitch.lockedRemaining = state.emp.remaining;
+      });
+    }
 
     const sensor = state.sensor;
     sensor.update(dt, state.keys, state.pointer, state.dimensions.width, state.dimensions.height);
@@ -1790,14 +1808,15 @@
       const x = labSwitch.x * width;
       const y = labSwitch.y * height;
       ctx.fillStyle = "rgba(6, 18, 24, .8)";
-      ctx.fillRect(x - 24, y - 9, 48, 18);
+      ctx.fillRect(x - 31, y - 9, 62, 18);
       ctx.strokeStyle = labSwitch.locked ? "rgba(102, 144, 255, .75)"
         : labSwitch.active ? "rgba(98, 244, 227, .8)" : "rgba(98, 244, 227, .28)";
-      ctx.strokeRect(x - 24, y - 9, 48, 18);
+      ctx.strokeRect(x - 31, y - 9, 62, 18);
       ctx.fillStyle = labSwitch.locked ? "#a9c5ff" : labSwitch.active ? "#62f4e3" : "rgba(148, 183, 184, .65)";
       ctx.font = "6px monospace";
       ctx.textAlign = "center";
-      ctx.fillText(`${labSwitch.id} [${labSwitch.id === "COOLING" ? "1" : "2"}]`, x, y + 2);
+      ctx.fillText(labSwitch.locked ? `${labSwitch.id} ${labSwitch.lockedRemaining.toFixed(1)}s`
+        : `${labSwitch.id} [${labSwitch.id === "COOLING" ? "1" : "2"}]`, x, y + 2);
       ctx.textAlign = "left";
     });
 

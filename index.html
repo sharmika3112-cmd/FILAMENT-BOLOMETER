@@ -37,10 +37,10 @@
         <button id="pauseButton" class="icon-button" type="button" aria-label="Pause game">Ⅱ</button>
       </section>
 
-      <div class="pulse-readout" aria-hidden="true">
+      <div class="pulse-readout" aria-label="Laboratory pulse status">
         <span class="pulse-label">RHYTHM SIGNAL</span>
         <span class="pulse-bars"><i></i><i></i><i></i><i></i><i></i></span>
-        <span id="pulseStatus">STANDBY</span>
+        <span id="pulseStatus" role="status" aria-live="polite" aria-atomic="true">STANDBY</span>
       </div>
 
       <section id="rhythmHud" class="rhythm-hud" aria-label="Rhythm timing" hidden>

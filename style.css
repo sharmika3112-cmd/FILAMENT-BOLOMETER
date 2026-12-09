@@ -172,6 +172,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .pulse-readout.beat .pulse-bars i { opacity: 1; animation: beat .3s ease-out; box-shadow: 0 0 7px var(--cyan); }
 .pulse-readout.is-paused .pulse-bars i { animation-play-state: paused !important; }
 #pulseStatus { min-width: 47px; color: var(--cyan); }
+.pulse-readout.is-warning #pulseStatus { color: var(--orange); animation: warning-pulse .65s ease-in-out infinite alternate; }
+.pulse-readout.is-emp #pulseStatus { color: #a9c5ff; text-shadow: 0 0 8px rgba(102, 144, 255, .8); }
 .rhythm-hud {
   position: absolute;
   z-index: 2;
