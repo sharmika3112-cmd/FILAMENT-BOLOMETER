@@ -129,6 +129,7 @@
       this.revealed = true;
       this.lastQuality = quality;
       this.progress = Math.min(this.requiredProgress, this.progress + (quality === "PERFECT" ? 2 : 1));
+      this.animationTime = 0;
       this.flashRemaining = 0.65;
       return this.progress >= this.requiredProgress && (this.mapped = true);
     }
@@ -732,7 +733,7 @@
     }
     elements.hudTargets.textContent = `${String(state.mappedSources).padStart(2, "0")} / ${String(state.sources.length).padStart(2, "0")}`;
     elements.hudDetectionStatus.textContent = state.detectionStatus;
-    elements.hudDetectionStatus.classList.toggle("is-detected", state.mappedSources > 0 && state.mappedSources < state.sources.length);
+    elements.hudDetectionStatus.classList.toggle("is-detected", state.sources.some((source) => source.revealed));
     elements.hudDetectionStatus.classList.toggle("is-complete", state.sources.length > 0 && state.mappedSources === state.sources.length);
     const feedback = rhythmManager.lastResult
       ? rhythmManager.lastResult === "MISS" && rhythmManager.lastOffsetMs === null
@@ -1331,23 +1332,7 @@
     state.sources.forEach((source) => {
       const x = source.x * width;
       const y = source.y * height;
-      if (source.mapped) {
-        const r = 11 + Math.sin(time * 3) * 2;
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255, 154, 87, .18)";
-        ctx.fill();
-        ctx.strokeStyle = "#ffb879";
-        ctx.stroke();
-        ctx.fillStyle = "#ffd1a0";
-        ctx.font = "8px monospace";
-        ctx.fillText("MAPPED", x - 17, y - 17);
-      } else if (source.progress > 0) {
-        ctx.beginPath();
-        ctx.arc(x, y, 5 + source.progress * 3, 0, Math.PI * 2);
-        ctx.strokeStyle = `rgba(255, 161, 93, ${.25 + source.progress * .2})`;
-        ctx.stroke();
-      }
+      if (source.revealed) drawHeatSignature(source, x, y, theme);
     });
 
     state.switches.forEach((labSwitch) => {
@@ -1376,6 +1361,61 @@
       ctx.textAlign = "left";
     }
     drawAimCursor(width, height, time);
+  }
+
+  function drawHeatSignature(source, x, y, theme) {
+    const progress = source.progress / source.requiredProgress;
+    const flash = source.flashRemaining / 0.65;
+    const color = source.mapped ? theme.warm
+      : source.lastQuality === "PERFECT" ? theme.accent : theme.secondary;
+    const waveTime = source.animationTime;
+    const glowRadius = 27 + flash * 12;
+
+    ctx.save();
+    const glow = ctx.createRadialGradient(x, y, 1, x, y, glowRadius);
+    glow.addColorStop(0, source.mapped ? "rgba(255, 154, 87, .3)" : "rgba(98, 244, 227, .22)");
+    glow.addColorStop(1, "rgba(8, 14, 20, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - glowRadius, y - glowRadius, glowRadius * 2, glowRadius * 2);
+
+    for (let index = 0; index < 2; index += 1) {
+      const phase = (waveTime * 0.8 + index * 0.5) % 1;
+      ctx.beginPath();
+      ctx.arc(x, y, 8 + phase * 25, 0, Math.PI * 2);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = (1 - phase) * (0.25 + flash * 0.55);
+      ctx.lineWidth = 1.2;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 9;
+      ctx.stroke();
+    }
+
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.arc(x, y, 5 + flash * 2, 0, Math.PI * 2);
+    ctx.fillStyle = source.mapped ? "rgba(255, 154, 87, .42)" : "rgba(98, 244, 227, .28)";
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 12 + flash * 10;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.beginPath();
+    ctx.arc(x, y, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+    ctx.strokeStyle = source.mapped ? theme.warm : color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.75;
+    ctx.fillStyle = color;
+    ctx.font = "7px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`HEAT ${Math.round(source.intensity * 100)}%`, x, y - 20);
+    ctx.fillStyle = source.mapped ? theme.warm : "#d7eeee";
+    ctx.fillText(source.mapped ? "MAPPED" : `TRACE ${source.progress}/${source.requiredProgress}`, x, y + 25);
+    ctx.restore();
   }
 
   function drawAimCursor(width, height, time) {
