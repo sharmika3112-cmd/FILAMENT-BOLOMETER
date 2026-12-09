@@ -303,6 +303,7 @@
       context.lineWidth = 1;
       context.strokeRect(padding, padding, mapWidth, mapHeight);
     }
+<<<<<<< HEAD
   }
 
   class GlassAnode {
@@ -413,6 +414,8 @@
       ctx.fillText(this.isDangerous ? "DANGER ZONE" : this.warning ? "ANODE HOT" : "ANODE",
         x - (this.isDangerous ? 29 : 20), y + this.radius + 12);
     }
+=======
+>>>>>>> 8d7dcc3b41bd05ba466b805ba68e53aced9ddb55
   }
 
   class RhythmManager {
@@ -816,10 +819,13 @@
     lastFrame: 0,
     beatFlash: 0,
     scoreFlashRemaining: 0,
+<<<<<<< HEAD
     damageFlashRemaining: 0,
     lastAnodeDamage: 0,
     tutorialStep: 0,
     tutorialDismissed: false,
+=======
+>>>>>>> 8d7dcc3b41bd05ba466b805ba68e53aced9ddb55
     sensor: new Sensor(0, 0),
     sources: [],
     mappedSources: 0,
@@ -1124,6 +1130,7 @@
     }
   }
 
+<<<<<<< HEAD
   function resetSavedProgress() {
     if (!window.confirm("Reset all unlocked levels and saved score records? This cannot be undone.")) return;
     state.unlockedLevel = 1;
@@ -1139,6 +1146,8 @@
     renderLevelList();
   }
 
+=======
+>>>>>>> 8d7dcc3b41bd05ba466b805ba68e53aced9ddb55
   function saveLevelResult(completed) {
     const levelId = LEVELS[state.levelIndex].id;
     const previous = state.levelResults[levelId] || {
@@ -1246,8 +1255,11 @@
     state.environmentLevelIndex = index;
     state.score = 0;
     state.scoreFlashRemaining = 0;
+<<<<<<< HEAD
     state.damageFlashRemaining = 0;
     state.lastAnodeDamage = 0;
+=======
+>>>>>>> 8d7dcc3b41bd05ba466b805ba68e53aced9ddb55
     state.remaining = level.duration;
     state.elapsed = 0;
     state.sensor.reset(0.28, 0.57);
@@ -1364,9 +1376,12 @@
       ? Math.round(state.mappedSources / state.sources.length * 100)
       : 0;
     elements.hudTargets.textContent = `${String(state.mappedSources).padStart(2, "0")} / ${String(state.sources.length).padStart(2, "0")} · ${detectionPercent}%`;
+<<<<<<< HEAD
     elements.hudObjective.textContent = level.objective;
     elements.hudObjective.classList.toggle("is-complete",
       state.sources.length > 0 && state.mappedSources === state.sources.length);
+=======
+>>>>>>> 8d7dcc3b41bd05ba466b805ba68e53aced9ddb55
     elements.hudDetectionStatus.textContent = state.detectionStatus;
     elements.hudDetectionStatus.classList.toggle("is-detected", state.sources.some((source) => source.revealed));
     elements.hudDetectionStatus.classList.toggle("is-complete", state.sources.length > 0 && state.mappedSources === state.sources.length);
@@ -1400,11 +1415,15 @@
 
   function finishLevel() {
     const completedLevel = LEVELS[state.levelIndex];
+<<<<<<< HEAD
     const finalLevel = completedLevel.id === LEVELS.length;
+=======
+>>>>>>> 8d7dcc3b41bd05ba466b805ba68e53aced9ddb55
     const result = saveLevelResult(true);
     inputManager.clearHeld();
     soundManager.playEvent(finalLevel ? "victory" : "levelComplete");
     saveProgress(completedLevel.id + 1);
+<<<<<<< HEAD
     setScreen(finalLevel ? GAME_STATES.VICTORY : GAME_STATES.LEVEL_COMPLETED);
     elements.resultEyebrow.innerHTML = finalLevel
       ? '<span class="eyebrow-line"></span> FINAL CHAMBER REPORT'
@@ -1430,6 +1449,17 @@
       elements.resultPrimary.onclick = () => startLevel(state.levelIndex + 1);
     }
     elements.resultMenuButton.textContent = "RETURN TO MAIN MENU";
+=======
+    setScreen(GAME_STATES.LEVEL_COMPLETED);
+    elements.resultEyebrow.innerHTML = '<span class="eyebrow-line"></span> CHAMBER REPORT';
+    elements.resultTitle.innerHTML = "SPECTRUM<br><span>MAPPED</span>";
+    elements.resultCopy.textContent = `${completedLevel.title} complete. Total score ${String(state.score + rhythmManager.score).padStart(6, "0")}; rhythm ${String(rhythmManager.score).padStart(6, "0")}; best combo ${rhythmManager.bestCombo}. Personal best ${String(result.bestScore).padStart(6, "0")} · ${result.bestCombo} combo · ${result.bestCoverage}% surveyed · ${result.completions} completions. Progress saved; additional chambers are coming soon.`;
+    elements.resultPrimary.textContent = "RETURN TO ARCHIVE";
+    elements.resultPrimary.onclick = () => {
+      renderLevelList();
+      setScreen(GAME_STATES.LEVEL_SELECT);
+    };
+>>>>>>> 8d7dcc3b41bd05ba466b805ba68e53aced9ddb55
   }
 
   function endGame(reason) {
@@ -1483,20 +1513,32 @@
 
     const mapped = source.addProgress(quality);
     heatMapManager.revealSource(source);
+<<<<<<< HEAD
     const scoreConfig = LEVELS[state.levelIndex].scoreConfig || { scanPoints: 100, mappedPoints: 1000 };
     const basePoints = mapped
       ? state.sensor.gain ? Math.round(scoreConfig.mappedPoints * 1.5) : scoreConfig.mappedPoints
       : state.sensor.gain ? Math.round(scoreConfig.scanPoints * 1.5) : scoreConfig.scanPoints;
+=======
+    const basePoints = mapped
+      ? state.sensor.gain ? 1500 : 1000
+      : state.sensor.gain ? 150 : 100;
+>>>>>>> 8d7dcc3b41bd05ba466b805ba68e53aced9ddb55
     const points = calculateScanPoints(basePoints, quality);
     state.score += points;
     state.scoreFlashRemaining = 0.55;
     if (mapped) {
       state.mappedSources += 1;
+<<<<<<< HEAD
       soundManager.playEvent("discovery");
       state.detectionStatus = `HEAT SIGNATURE MAPPED · +${points} PTS`;
       if (state.mappedSources === state.sources.length) finishLevel();
     } else {
       soundManager.playEvent("scan");
+=======
+      state.detectionStatus = `HEAT SIGNATURE MAPPED · +${points} PTS`;
+      if (state.mappedSources === state.sources.length) finishLevel();
+    } else {
+>>>>>>> 8d7dcc3b41bd05ba466b805ba68e53aced9ddb55
       state.detectionStatus = `${quality} LOCK · ${source.progress}/${source.requiredProgress} · +${points} PTS`;
     }
   }
@@ -1536,7 +1578,10 @@
     state.remaining -= dt;
     state.beatFlash = Math.max(0, state.beatFlash - dt);
     state.scoreFlashRemaining = Math.max(0, state.scoreFlashRemaining - dt);
+<<<<<<< HEAD
     state.damageFlashRemaining = Math.max(0, state.damageFlashRemaining - dt);
+=======
+>>>>>>> 8d7dcc3b41bd05ba466b805ba68e53aced9ddb55
     rhythmManager.update(dt);
     if (state.screen !== GAME_STATES.PLAYING) return;
 
