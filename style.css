@@ -351,6 +351,28 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   color: var(--cyan);
   box-shadow: 0 0 9px rgba(98, 244, 227, .12);
 }
+.training-tutorial {
+  position: absolute;
+  z-index: 3;
+  bottom: 96px;
+  left: 50%;
+  width: min(350px, calc(100% - 32px));
+  padding: 12px 14px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(98, 244, 227, .3);
+  background: rgba(4, 14, 20, .92);
+  box-shadow: 0 0 24px rgba(50, 203, 198, .12), inset 0 0 14px rgba(98, 244, 227, .04);
+  backdrop-filter: blur(9px);
+}
+.tutorial-heading, .tutorial-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tutorial-heading { color: var(--cyan); font: 7px "DM Mono", monospace; letter-spacing: .13em; }
+.tutorial-heading small { color: #81979b; font-size: 7px; }
+.training-tutorial h3 { margin: 8px 0 5px; color: #e0f0ee; font-size: 12px; letter-spacing: .1em; }
+.training-tutorial p { margin: 0; color: #9aafb2; font-size: 9px; line-height: 1.55; }
+.tutorial-actions { margin-top: 10px; }
+.tutorial-actions button { padding: 6px 8px; border: 1px solid rgba(98, 244, 227, .28); background: rgba(6, 25, 32, .8); color: #a9bfbe; font: 7px "DM Mono", monospace; letter-spacing: .08em; cursor: pointer; }
+.tutorial-actions button:hover, .tutorial-actions button:focus-visible { border-color: var(--cyan); color: var(--cyan); outline: none; }
+.tutorial-actions .tutorial-next { border-color: rgba(98, 244, 227, .55); color: var(--cyan); }
 .touch-activate-button {
   display: none;
   position: absolute;
@@ -608,6 +630,7 @@ h2 { font-size: clamp(40px, 5vw, 58px); }
   .heat-map-canvas { height: 58px; }
   .controls-guide { bottom: 48px; left: 12px; max-width: 66%; gap: 4px; }
   .controls-guide span { padding: 4px 5px; font-size: 6px; }
+  .training-tutorial { bottom: 132px; }
   .touch-activate-button { bottom: 108px; }
   .frame-caption { right: 14px; bottom: 19px; left: 14px; font-size: 7px; }
   .footer { gap: 10px; font-size: 7px; letter-spacing: .08em; }

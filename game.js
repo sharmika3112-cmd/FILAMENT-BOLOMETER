@@ -38,6 +38,12 @@
     { layout: "emp", background: ["#091522", "#050b14"], glow: "rgba(54, 91, 220, .22)", accent: "#77a7ff", secondary: "#55e5ff", warm: "#ff9b67", warning: "#ff6d79", particles: "#a6c4ff" },
     { layout: "reactor", background: ["#0c1924", "#080d17"], glow: "rgba(40, 161, 168, .23)", accent: "#70f3dd", secondary: "#58aaff", warm: "#ffb36b", warning: "#ff7864", particles: "#8bf8e4" }
   ];
+  const TRAINING_TUTORIAL = [
+    { title: "MOVE & AIM", text: "Use WASD or the arrow keys to move. Aim at the hidden signature with your mouse, or use Q and E to rotate." },
+    { title: "READ THE RHYTHM", text: "Keep your beam on the signature and activate near a pulse. PERFECT and GOOD hits build scan progress, combo, and score." },
+    { title: "SCAN & COOL", text: "Hold SPACE or left click to scan, then release to cool the sensor. Use switch 1 for extra cooling when needed." },
+    { title: "MAP THE SOURCE", text: "Follow the objective and map the single hidden source before time runs out. Watch temperature and use the heat map to track your survey." }
+  ];
 
   class Sensor {
     constructor(x, y) {
@@ -673,6 +679,12 @@
     hudObjective: document.querySelector("#hudObjective"),
     hudDetectionStatus: document.querySelector("#hudDetectionStatus"),
     controlsGuide: document.querySelector("#controlsGuide"),
+    trainingTutorial: document.querySelector("#trainingTutorial"),
+    tutorialProgress: document.querySelector("#tutorialProgress"),
+    tutorialTitle: document.querySelector("#tutorialTitle"),
+    tutorialCopy: document.querySelector("#tutorialCopy"),
+    tutorialNext: document.querySelector("#tutorialNext"),
+    tutorialDismiss: document.querySelector("#tutorialDismiss"),
     touchActivateButton: document.querySelector("#touchActivateButton"),
     controlMove: document.querySelector("#controlMove"),
     controlAim: document.querySelector("#controlAim"),
@@ -711,6 +723,8 @@
     scoreFlashRemaining: 0,
     damageFlashRemaining: 0,
     lastAnodeDamage: 0,
+    tutorialStep: 0,
+    tutorialDismissed: false,
     sensor: new Sensor(0, 0),
     sources: [],
     mappedSources: 0,
@@ -1050,11 +1064,23 @@
     elements.levelSelect.hidden = next !== GAME_STATES.LEVEL_SELECT;
     elements.howToPlayScreen.hidden = next !== GAME_STATES.HOW_TO_PLAY;
     elements.settingsScreen.hidden = next !== GAME_STATES.SETTINGS;
+    elements.trainingTutorial.hidden = next !== GAME_STATES.PLAYING
+      || state.levelIndex !== 0 || state.tutorialDismissed;
     elements.pauseScreen.hidden = next !== GAME_STATES.PAUSED;
     elements.resultScreen.hidden = next !== GAME_STATES.LEVEL_COMPLETED
       && next !== GAME_STATES.GAME_OVER
       && next !== GAME_STATES.VICTORY;
     elements.hud.hidden = next !== GAME_STATES.PLAYING && next !== GAME_STATES.PAUSED;
+  }
+
+  function updateTrainingTutorial() {
+    const step = TRAINING_TUTORIAL[state.tutorialStep];
+    if (!step) return;
+    elements.tutorialProgress.textContent = `${String(state.tutorialStep + 1).padStart(2, "0")} / ${String(TRAINING_TUTORIAL.length).padStart(2, "0")}`;
+    elements.tutorialTitle.textContent = step.title;
+    elements.tutorialCopy.textContent = step.text;
+    elements.tutorialNext.textContent = state.tutorialStep === TRAINING_TUTORIAL.length - 1
+      ? "FINISH BRIEF" : "NEXT TIP";
   }
 
   function createLevelSystems(level) {
@@ -1108,6 +1134,9 @@
     state.elapsed = 0;
     state.sensor.reset(0.28, 0.57);
     state.sensor.configureTemperature(level.temperature);
+    state.tutorialStep = 0;
+    state.tutorialDismissed = false;
+    updateTrainingTutorial();
     state.pointer.inside = false;
     rhythmManager.start(RHYTHM_CONFIGS[index]);
     inputManager.clearHeld();
@@ -2185,6 +2214,19 @@
   }
 
   const inputManager = new InputManager();
+  elements.tutorialNext.addEventListener("click", () => {
+    if (state.tutorialStep < TRAINING_TUTORIAL.length - 1) {
+      state.tutorialStep += 1;
+      updateTrainingTutorial();
+      return;
+    }
+    state.tutorialDismissed = true;
+    elements.trainingTutorial.hidden = true;
+  });
+  elements.tutorialDismiss.addEventListener("click", () => {
+    state.tutorialDismissed = true;
+    elements.trainingTutorial.hidden = true;
+  });
   document.querySelector("#startButton").addEventListener("click", () => startLevel(0));
   document.querySelector("#levelSelectButton").addEventListener("click", () => {
     renderLevelList();
