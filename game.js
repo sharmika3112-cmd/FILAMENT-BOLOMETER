@@ -25,11 +25,11 @@
     { intervalsMs: [1250, 950, 1500, 1100, 850, 1700], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 }
   ];
   const LEVELS = [
-    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2, max: 100 } },
-    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2.2, max: 100 } },
-    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, warning: 62, critical: 88, recovery: 56, lockoutSeconds: 2.5, max: 100 } },
-    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, warning: 62, critical: 86, recovery: 55, lockoutSeconds: 2.8, max: 100 } },
-    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, warning: 60, critical: 84, recovery: 54, lockoutSeconds: 3, max: 100 } }
+    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, recoveryBoost: 16, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2, max: 100 } },
+    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, recoveryBoost: 15, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2.2, max: 100 } },
+    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 88, recovery: 56, lockoutSeconds: 2.5, max: 100 } },
+    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 86, recovery: 55, lockoutSeconds: 2.8, max: 100 } },
+    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, recoveryBoost: 12, warning: 60, critical: 84, recovery: 54, lockoutSeconds: 3, max: 100 } }
   ];
   const ENVIRONMENT_THEMES = [
     { layout: "clean", background: ["#0b202b", "#071018"], glow: "rgba(59, 182, 183, .18)", accent: "#62f4e3", secondary: "#389fff", warm: "#ff9a57", warning: "#ff765e", particles: "#76f8e9" },
@@ -80,7 +80,8 @@
         this.temperature = Math.min(config.max, this.temperature + heatRate * dt);
       } else {
         this.continuousUseTime = 0;
-        this.temperature = Math.max(config.ambient, this.temperature - config.coolRate * dt);
+        const recoveryRate = config.coolRate + (coolingSwitchActive ? config.recoveryBoost : 0);
+        this.temperature = Math.max(config.ambient, this.temperature - recoveryRate * dt);
       }
       if (!this.overheated && this.temperature >= config.critical) {
         this.overheated = true;
@@ -1110,7 +1111,10 @@
     labSwitch.active = !labSwitch.active;
     state.emp.lastSwitch = labSwitch.id;
     if (labSwitch.id === "COOLING" && labSwitch.active) {
-      state.sensor.temperature = Math.max(22, state.sensor.temperature - 15);
+      state.sensor.temperature = Math.max(state.sensor.temperatureConfig.ambient, state.sensor.temperature - 15);
+      state.detectionStatus = `COOLING ACTIVE · ${Math.round(state.sensor.temperature)}°C`;
+    } else if (labSwitch.id === "COOLING") {
+      state.detectionStatus = "COOLING SYSTEM STANDBY";
     }
     if (labSwitch.id === "GAIN") state.sensor.gain = labSwitch.active;
   }
