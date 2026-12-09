@@ -44,7 +44,7 @@
       this.height = 30;
       this.rotationSpeed = 2.6;
       this.moveSpeed = 340;
-      this.detectionRange = .72;
+      this.detectionRange = .95;
       this.detectionBeamLength = 0;
       this.reset(x, y);
     }
@@ -98,6 +98,43 @@
         this.angle += difference * Math.min(1, dt * 10);
       }
       this.angle = Math.atan2(Math.sin(this.angle), Math.cos(this.angle));
+    }
+  }
+
+  class HeatSource {
+    constructor({ x, y, intensity = 0.75, requiredProgress = 3 }) {
+      this.x = x;
+      this.y = y;
+      this.intensity = intensity;
+      this.requiredProgress = requiredProgress;
+      this.progress = 0;
+      this.mapped = false;
+      this.revealed = false;
+      this.detectionAngle = 0.105;
+      this.flashRemaining = 0;
+      this.animationTime = 0;
+    }
+
+    isInBeam(sensor, width, height) {
+      const dx = (this.x - sensor.x) * width;
+      const dy = (this.y - sensor.y) * height;
+      const distance = Math.hypot(dx, dy);
+      if (distance > sensor.detectionBeamLength || distance === 0) return false;
+      const targetAngle = Math.atan2(dy, dx);
+      return Math.abs(angleDifference(targetAngle, sensor.angle)) <= this.detectionAngle;
+    }
+
+    addProgress(quality = "GOOD") {
+      if (this.mapped || quality === "MISS") return false;
+      this.revealed = true;
+      this.progress = Math.min(this.requiredProgress, this.progress + 1);
+      this.flashRemaining = 0.65;
+      return this.progress >= this.requiredProgress && (this.mapped = true);
+    }
+
+    update(dt) {
+      this.animationTime += dt;
+      this.flashRemaining = Math.max(0, this.flashRemaining - dt);
     }
   }
 
@@ -577,12 +614,11 @@
       { x: 0.81, y: 0.48 },
       { x: 0.58, y: 0.33 }
     ];
-    state.sources = Array.from({ length: level.targetCount }, (_, index) => ({
+    state.sources = Array.from({ length: level.targetCount }, (_, index) => new HeatSource({
       x: positions[index].x,
       y: positions[index].y,
-      mapped: false,
-      progress: 0,
-      heat: 0.72 + index * 0.05
+      intensity: 0.72 + index * 0.05,
+      requiredProgress: 3
     }));
     state.anodes = Array.from({ length: level.anodeCount }, (_, index) => ({
       x: 0.46 + index * 0.17,
@@ -756,19 +792,12 @@
     if (!state.sensor.active || state.emp.active) return;
     const width = state.dimensions.width;
     const height = state.dimensions.height;
-    const sx = state.sensor.x * width;
-    const sy = state.sensor.y * height;
 
     for (const source of state.sources) {
       if (source.mapped) continue;
-      const dx = source.x * width - sx;
-      const dy = source.y * height - sy;
-      const sourceAngle = Math.atan2(dy, dx);
-      const distance = Math.hypot(dx, dy);
-      if (Math.abs(angleDifference(sourceAngle, state.sensor.angle)) < 0.105 && distance < state.sensor.detectionBeamLength) {
-        source.progress += 1;
-        if (source.progress >= 3) {
-          source.mapped = true;
+      if (source.isInBeam(state.sensor, width, height)) {
+        const mapped = source.addProgress();
+        if (mapped) {
           state.mappedSources += 1;
           state.score += state.sensor.gain ? 1500 : 1000;
           if (state.mappedSources === state.sources.length) finishLevel();
@@ -806,6 +835,7 @@
 
     const sensor = state.sensor;
     sensor.update(dt, state.keys, state.pointer, state.dimensions.width, state.dimensions.height);
+    state.sources.forEach((source) => source.update(dt));
     if (sensor.active && !state.emp.active) {
       sensor.temperature += 13 * dt;
       if (state.switches[0] && state.switches[0].active) sensor.temperature -= 8 * dt;
