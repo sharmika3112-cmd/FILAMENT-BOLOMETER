@@ -24,9 +24,10 @@
     { intervalsMs: [1400, 1750, 1250, 1600], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 },
     { intervalsMs: [1250, 950, 1500, 1100, 850, 1700], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 }
   ];
+  const PLAYABLE_LEVEL_IDS = new Set([1, 2]);
   const LEVELS = [
-    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", objective: "MAP THE HIDDEN HEAT SOURCE", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, recoveryBoost: 16, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .08, warning: .65, danger: .78, dangerDuration: 2.5, dangerRadius: 1.8, damage: 18 } },
-    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", objective: "MAP BOTH TARGET LANES", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false, empConfig: { enabled: false }, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, recoveryBoost: 15, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2.2, max: 100 }, anodeConfig: { heatRate: .22, coolRate: .07, warning: .64, danger: .8, dangerDuration: 2.8, dangerRadius: 1.9, damage: 20 } },
+    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", objective: "MAP THE HIDDEN HEAT SOURCE", duration: 90, targetCount: 1, anodeCount: 1, sourceConfig: { positions: [{ x: .72, y: .38 }], intensities: [.72], requiredProgress: 3 }, scoreConfig: { scanPoints: 100, mappedPoints: 1000 }, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, recoveryBoost: 16, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .08, warning: .65, danger: .78, dangerDuration: 2.5, dangerRadius: 1.8, damage: 18 } },
+    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", objective: "MAP BOTH TARGET LANES", duration: 100, targetCount: 2, anodeCount: 1, sourceConfig: { positions: [{ x: .36, y: .42 }, { x: .66, y: .56 }], intensities: [.68, .84], requiredProgress: 4 }, scoreConfig: { scanPoints: 150, mappedPoints: 1500 }, empEnabled: true, empConfig: { enabled: true, firstPulseAt: 24, intervals: [22], duration: 1.8, warningLead: 2 }, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, recoveryBoost: 15, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2.2, max: 100 }, anodeConfig: { heatRate: .22, coolRate: .07, warning: .64, danger: .8, dangerDuration: 2.8, dangerRadius: 1.9, damage: 20 } },
     { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", objective: "MAP ALL SOURCES · MANAGE HEAT", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 88, recovery: 56, lockoutSeconds: 2.5, max: 100 }, anodeConfig: { heatRate: .25, coolRate: .05, warning: .6, danger: .78, dangerDuration: 3, dangerRadius: 2, damage: 22 } },
     { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", objective: "MAP THE SPECTRUM · RIDE OUT EMP", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, empConfig: { enabled: true, firstPulseAt: 12, intervals: [17, 13, 19, 12], duration: 2.5, warningLead: 2 }, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 86, recovery: 55, lockoutSeconds: 2.8, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .05, warning: .58, danger: .76, dangerDuration: 3.2, dangerRadius: 2.1, damage: 24 } },
     { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", objective: "MAP THE FINAL SPECTRUM", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, empConfig: { enabled: true, firstPulseAt: 9, intervals: [12, 10, 8, 14, 9], duration: 3, warningLead: 2.2 }, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, recoveryBoost: 12, warning: 60, critical: 84, recovery: 54, lockoutSeconds: 3, max: 100 }, anodeConfig: { heatRate: .28, coolRate: .04, warning: .55, danger: .74, dangerDuration: 3.5, dangerRadius: 2.2, damage: 26 } }
@@ -1085,18 +1086,22 @@
   }
 
   function createLevelSystems(level) {
-    const positions = [
+    const defaultSourceConfig = {
+      positions: [
       { x: 0.72, y: 0.38 },
       { x: 0.68, y: 0.65 },
       { x: 0.81, y: 0.48 },
       { x: 0.58, y: 0.33 }
-    ];
+      ],
+      requiredProgress: 3
+    };
+    const sourceConfig = level.sourceConfig || defaultSourceConfig;
     state.sources = Array.from({ length: level.targetCount }, (_, index) => new HeatSource({
       id: `heat-source-${level.id}-${index + 1}`,
-      x: positions[index].x,
-      y: positions[index].y,
-      intensity: 0.72 + index * 0.05,
-      requiredProgress: 3
+      x: sourceConfig.positions[index].x,
+      y: sourceConfig.positions[index].y,
+      intensity: sourceConfig.intensities ? sourceConfig.intensities[index] : 0.72 + index * 0.05,
+      requiredProgress: sourceConfig.requiredProgress
     }));
     state.anodes = Array.from({ length: level.anodeCount }, (_, index) => new GlassAnode({
       x: 0.46 + index * 0.17,
@@ -1123,7 +1128,7 @@
 
   function startLevel(index) {
     const level = LEVELS[index];
-    if (!level || level.id !== 1 || level.id > state.unlockedLevel) return;
+    if (!level || !PLAYABLE_LEVEL_IDS.has(level.id) || level.id > state.unlockedLevel) return;
     soundManager.unlock();
     state.levelIndex = index;
     state.environmentLevelIndex = index;
@@ -1153,7 +1158,7 @@
     elements.levelList.replaceChildren();
     LEVELS.forEach((level, index) => {
       const unlocked = level.id <= state.unlockedLevel;
-      const available = level.id === 1;
+      const available = PLAYABLE_LEVEL_IDS.has(level.id);
       const card = document.createElement("div");
       card.className = "level-card-preview";
       card.addEventListener("pointerenter", () => { state.environmentLevelIndex = index; });
@@ -1350,9 +1355,10 @@
 
     const mapped = source.addProgress(quality);
     heatMapManager.revealSource(source);
+    const scoreConfig = LEVELS[state.levelIndex].scoreConfig || { scanPoints: 100, mappedPoints: 1000 };
     const basePoints = mapped
-      ? state.sensor.gain ? 1500 : 1000
-      : state.sensor.gain ? 150 : 100;
+      ? state.sensor.gain ? Math.round(scoreConfig.mappedPoints * 1.5) : scoreConfig.mappedPoints
+      : state.sensor.gain ? Math.round(scoreConfig.scanPoints * 1.5) : scoreConfig.scanPoints;
     const points = calculateScanPoints(basePoints, quality);
     state.score += points;
     state.scoreFlashRemaining = 0.55;
