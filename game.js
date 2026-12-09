@@ -23,6 +23,13 @@
     { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, pulseMs: 1400, targetCount: 3, anodeCount: 2, empEnabled: true },
     { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, pulseMs: 1250, targetCount: 4, anodeCount: 3, empEnabled: true }
   ];
+  const ENVIRONMENT_THEMES = [
+    { layout: "clean", background: ["#0b202b", "#071018"], glow: "rgba(59, 182, 183, .18)", accent: "#62f4e3", secondary: "#389fff", warm: "#ff9a57", warning: "#ff765e", particles: "#76f8e9" },
+    { layout: "split", background: ["#0a1c2a", "#060e18"], glow: "rgba(45, 132, 190, .19)", accent: "#64dff4", secondary: "#3d9dff", warm: "#ffac69", warning: "#ff785e", particles: "#76e8ff" },
+    { layout: "overheat", background: ["#211a20", "#100d14"], glow: "rgba(177, 69, 45, .2)", accent: "#ffae6c", secondary: "#63d7df", warm: "#ff8b45", warning: "#ff514c", particles: "#ffc077" },
+    { layout: "emp", background: ["#091522", "#050b14"], glow: "rgba(54, 91, 220, .22)", accent: "#77a7ff", secondary: "#55e5ff", warm: "#ff9b67", warning: "#ff6d79", particles: "#a6c4ff" },
+    { layout: "reactor", background: ["#0c1924", "#080d17"], glow: "rgba(40, 161, 168, .23)", accent: "#70f3dd", secondary: "#58aaff", warm: "#ffb36b", warning: "#ff7864", particles: "#8bf8e4" }
+  ];
 
   const canvas = document.querySelector("#gameCanvas");
   const ctx = canvas.getContext("2d");
@@ -57,6 +64,7 @@
   const state = {
     screen: GAME_STATES.MAIN_MENU,
     levelIndex: 0,
+    environmentLevelIndex: 0,
     unlockedLevel: loadProgress(),
     score: 0,
     remaining: LEVELS[0].duration,
@@ -130,6 +138,7 @@
 
   function setScreen(next) {
     state.screen = next;
+    if (next !== GAME_STATES.LEVEL_SELECT) state.environmentLevelIndex = state.levelIndex;
     elements.mainMenu.hidden = next !== GAME_STATES.MAIN_MENU;
     elements.levelSelect.hidden = next !== GAME_STATES.LEVEL_SELECT;
     elements.howToPlayScreen.hidden = next !== GAME_STATES.HOW_TO_PLAY;
@@ -175,6 +184,7 @@
     const level = LEVELS[index];
     if (!level || level.id !== 1 || level.id > state.unlockedLevel) return;
     state.levelIndex = index;
+    state.environmentLevelIndex = index;
     state.score = 0;
     state.remaining = level.duration;
     state.elapsed = 0;
@@ -190,6 +200,9 @@
     LEVELS.forEach((level, index) => {
       const unlocked = level.id <= state.unlockedLevel;
       const available = level.id === 1;
+      const card = document.createElement("div");
+      card.className = "level-card-preview";
+      card.addEventListener("pointerenter", () => { state.environmentLevelIndex = index; });
       const button = document.createElement("button");
       button.className = "level-option";
       button.type = "button";
@@ -212,8 +225,10 @@
       description.className = "level-description";
       description.textContent = level.description;
       button.append(number, name, tag, difficulty, description);
+      button.addEventListener("focus", () => { state.environmentLevelIndex = index; });
       if (unlocked && available) button.addEventListener("click", () => startLevel(index));
-      elements.levelList.append(button);
+      card.append(button);
+      elements.levelList.append(card);
     });
   }
 
@@ -388,56 +403,219 @@
   }
 
   function drawBackground(width, height, time) {
+    const theme = ENVIRONMENT_THEMES[state.environmentLevelIndex] || ENVIRONMENT_THEMES[0];
+    ctx.save();
+
     const gradient = ctx.createLinearGradient(0, 0, width, height);
-    gradient.addColorStop(0, "#0b1c25");
-    gradient.addColorStop(.52, "#09151d");
-    gradient.addColorStop(1, "#071018");
+    gradient.addColorStop(0, theme.background[0]);
+    gradient.addColorStop(.55, "#09131d");
+    gradient.addColorStop(1, theme.background[1]);
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, width, height);
 
-    const glow = ctx.createRadialGradient(width * .65, height * .48, 10, width * .65, height * .48, width * .62);
-    glow.addColorStop(0, "rgba(36, 112, 121, .19)");
-    glow.addColorStop(1, "rgba(5, 13, 19, 0)");
+    const glow = ctx.createRadialGradient(width * .51, height * .43, 4, width * .51, height * .43, width * .63);
+    glow.addColorStop(0, theme.glow);
+    glow.addColorStop(1, "rgba(3, 8, 14, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, width, height);
 
-    ctx.strokeStyle = "rgba(126, 181, 190, .055)";
-    ctx.lineWidth = 1;
-    const grid = 42;
-    for (let x = 0; x < width; x += grid) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
-    }
-    for (let y = 0; y < height; y += grid) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+    drawWallStructure(width, height, theme);
+    drawCircuitLines(width, height, time, theme);
+    drawWallPanel(width * .055, height * .19, width * .22, height * .48, time, theme);
+    drawInstrumentRack(width * .75, height * .17, width * .19, height * .5, time, theme);
+
+    if (theme.layout === "split") drawSplitLanes(width, height, time, theme);
+    if (theme.layout === "reactor") drawReactorCore(width, height, time, theme);
+
+    drawVacuumTube(width * .49, height * .27, Math.min(width, height) * .075, time, theme, 0);
+    drawVacuumTube(width * .37, height * .58, Math.min(width, height) * .06, time + 1.2, theme, .35);
+    if (theme.layout === "split") {
+      drawVacuumTube(width * .66, height * .35, Math.min(width, height) * .048, time + .7, theme, .7);
     }
 
-    drawWallPanel(width * .07, height * .2, width * .23, height * .48);
-    drawInstrumentRack(width * .73, height * .17, width * .2, height * .49, time);
-    drawVacuumTube(width * .52, height * .28, Math.min(width, height) * .1, time);
-    drawVacuumTube(width * .43, height * .57, Math.min(width, height) * .075, time + 1.2);
-    drawBench(width, height, time);
-    drawAmbientParticles(width, height, time);
+    const anodeHeat = theme.layout === "overheat" ? .86 : theme.layout === "emp" ? .42 : .12;
+    drawGlassAnode(width * .61, height * .55, Math.min(width, height) * .065, Math.min(width, height) * .15, anodeHeat, time, theme);
+    if (theme.layout === "overheat") {
+      drawGlassAnode(width * .39, height * .48, Math.min(width, height) * .05, Math.min(width, height) * .12, .72, time + .5, theme);
+      drawWarningBeacon(width * .33, height * .19, time, theme);
+      drawWarningBeacon(width * .69, height * .2, time + .8, theme);
+    } else if (theme.layout === "emp") {
+      drawElectricalSparks(width, height, time, theme);
+    } else if (theme.layout === "reactor") {
+      drawGlassAnode(width * .68, height * .6, Math.min(width, height) * .045, Math.min(width, height) * .11, .26, time, theme);
+    }
+
+    drawBench(width, height, time, theme);
+    drawAmbientParticles(width, height, time, theme);
     drawVignette(width, height);
+    ctx.restore();
   }
 
-  function drawAmbientParticles(width, height, time) {
-    for (let index = 0; index < 24; index += 1) {
-      const x = (index * 127 + time * (8 + index % 5)) % width;
-      const y = (index * 71 + Math.sin(time * .35 + index) * 18 + height) % height;
-      const alpha = .12 + (Math.sin(time * 1.4 + index * 2) + 1) * .13;
+  function drawWallStructure(width, height, theme) {
+    ctx.fillStyle = "rgba(2, 8, 14, .42)";
+    ctx.fillRect(0, 0, width, height * .13);
+    ctx.fillRect(0, height * .78, width, height * .04);
+    ctx.strokeStyle = "rgba(122, 172, 190, .12)";
+    ctx.lineWidth = 2;
+    for (let index = 0; index < 5; index += 1) {
+      const x = width * index / 4;
       ctx.beginPath();
-      ctx.arc(x, y, index % 7 === 0 ? 1.5 : 1, 0, Math.PI * 2);
-      ctx.fillStyle = index % 6 === 0
-        ? `rgba(255, 154, 87, ${alpha})`
-        : `rgba(98, 244, 227, ${alpha})`;
-      ctx.shadowColor = index % 6 === 0 ? "#ff9a57" : "#62f4e3";
-      ctx.shadowBlur = 5;
-      ctx.fill();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height * .14);
+      ctx.stroke();
     }
+    ctx.strokeStyle = "rgba(98, 154, 170, .08)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < width; x += 58) {
+      ctx.beginPath(); ctx.moveTo(x, height * .14); ctx.lineTo(x, height * .78); ctx.stroke();
+    }
+    for (let y = height * .17; y < height * .78; y += 46) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+    }
+    ctx.fillStyle = theme.accent;
+    ctx.globalAlpha = .45;
+    ctx.fillRect(width * .06, height * .135, width * .88, 2);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "rgba(24, 42, 52, .75)";
+    ctx.fillRect(width * .03, height * .15, width * .018, height * .62);
+    ctx.fillRect(width * .952, height * .15, width * .018, height * .62);
+  }
+
+  function drawCircuitLines(width, height, time, theme) {
+    ctx.save();
+    ctx.strokeStyle = theme.accent;
+    ctx.globalAlpha = .22;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([6, 11]);
+    ctx.lineDashOffset = -time * 13;
+    ctx.shadowColor = theme.accent;
+    ctx.shadowBlur = 5;
+    const paths = [
+      [[width * .28, height * .22], [width * .32, height * .22], [width * .35, height * .27], [width * .44, height * .27]],
+      [[width * .57, height * .2], [width * .67, height * .2], [width * .71, height * .25], [width * .75, height * .25]],
+      [[width * .27, height * .68], [width * .32, height * .68], [width * .35, height * .63], [width * .42, height * .63]],
+      [[width * .69, height * .68], [width * .73, height * .68], [width * .76, height * .63], [width * .82, height * .63]]
+    ];
+    paths.forEach((points) => {
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      points.slice(1).forEach((point) => ctx.lineTo(point[0], point[1]));
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  function drawSplitLanes(width, height, time, theme) {
+    ctx.save();
+    ctx.strokeStyle = theme.secondary;
+    ctx.globalAlpha = .32 + Math.sin(time * 1.5) * .08;
+    ctx.setLineDash([8, 8]);
+    ctx.beginPath();
+    ctx.moveTo(width * .5, height * .18);
+    ctx.lineTo(width * .5, height * .77);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    [width * .36, width * .64].forEach((x, index) => {
+      ctx.beginPath();
+      ctx.ellipse(x, height * .51, width * .095, height * .19, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = index === 0 ? theme.accent : theme.secondary;
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  function drawReactorCore(width, height, time, theme) {
+    const x = width * .51;
+    const y = height * .47;
+    const radius = Math.min(width, height) * .17;
+    const glow = ctx.createRadialGradient(x, y, 2, x, y, radius * 1.55);
+    glow.addColorStop(0, "rgba(86, 255, 229, .2)");
+    glow.addColorStop(.55, "rgba(50, 166, 196, .09)");
+    glow.addColorStop(1, "rgba(5, 13, 22, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - radius * 1.6, y - radius * 1.6, radius * 3.2, radius * 3.2);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(time * .08);
+    [radius, radius * .77, radius * .53].forEach((ring, index) => {
+      ctx.beginPath();
+      ctx.arc(0, 0, ring, index * .7, Math.PI * (1.35 + index * .12));
+      ctx.strokeStyle = index === 1 ? theme.secondary : theme.accent;
+      ctx.globalAlpha = .4 - index * .08;
+      ctx.lineWidth = index === 0 ? 2 : 1;
+      ctx.shadowColor = theme.accent;
+      ctx.shadowBlur = 11;
+      ctx.stroke();
+    });
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    ctx.shadowColor = theme.accent;
+    ctx.shadowBlur = 22;
+    ctx.beginPath();
+    ctx.arc(x, y, radius * .28, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(98, 244, 227, .18)";
+    ctx.fill();
+    ctx.strokeStyle = theme.accent;
+    ctx.lineWidth = 2;
+    ctx.stroke();
     ctx.shadowBlur = 0;
   }
 
-  function drawWallPanel(x, y, width, height) {
+  function drawWarningBeacon(x, y, time, theme) {
+    const blink = .35 + (Math.sin(time * 5) + 1) * .28;
+    ctx.save();
+    ctx.globalAlpha = blink;
+    ctx.fillStyle = theme.warning;
+    ctx.shadowColor = theme.warning;
+    ctx.shadowBlur = 15;
+    ctx.beginPath();
+    ctx.arc(x, y, 3 + blink * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawElectricalSparks(width, height, time, theme) {
+    ctx.save();
+    ctx.strokeStyle = theme.secondary;
+    ctx.fillStyle = theme.accent;
+    ctx.shadowColor = theme.secondary;
+    ctx.shadowBlur = 9;
+    for (let index = 0; index < 4; index += 1) {
+      const phase = (time * .32 + index * .27) % 1;
+      const x = width * (.27 + index * .15) + Math.sin(time * 8 + index) * 5;
+      const y = height * (.27 + phase * .32);
+      ctx.globalAlpha = phase < .18 ? .85 : .2;
+      ctx.beginPath();
+      ctx.moveTo(x - 4, y - 5);
+      ctx.lineTo(x + 2, y);
+      ctx.lineTo(x - 1, y + 3);
+      ctx.lineTo(x + 5, y + 7);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawAmbientParticles(width, height, time, theme) {
+    ctx.save();
+    for (let index = 0; index < 22; index += 1) {
+      const x = (index * 127 + time * (7 + index % 5)) % width;
+      const y = (index * 71 + Math.sin(time * .35 + index) * 18 + height) % height;
+      const alpha = .1 + (Math.sin(time * 1.4 + index * 2) + 1) * .12;
+      ctx.beginPath();
+      ctx.arc(x, y, index % 7 === 0 ? 1.5 : 1, 0, Math.PI * 2);
+      ctx.fillStyle = index % 8 === 0 ? theme.warm : theme.particles;
+      ctx.globalAlpha = alpha;
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.shadowBlur = 4;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawWallPanel(x, y, width, height, time, theme) {
     ctx.fillStyle = "rgba(9, 22, 30, .72)";
     ctx.fillRect(x, y, width, height);
     ctx.strokeStyle = "rgba(101, 151, 160, .2)";
@@ -450,10 +628,12 @@
     for (let i = 0; i < 6; i += 1) {
       const lightX = x + 15 + i * 18;
       ctx.beginPath();
-      ctx.fillStyle = i === 2 ? "#65eddb" : "rgba(117, 154, 161, .27)";
+      ctx.fillStyle = i === 2 && theme.layout === "overheat" ? theme.warning : theme.accent;
+      ctx.globalAlpha = .22 + (Math.sin(time * 2.2 + i) + 1) * .25;
       ctx.arc(lightX, y + 51, 2, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
     ctx.strokeStyle = "rgba(91, 147, 155, .21)";
     ctx.strokeRect(x + 14, y + 70, width - 28, height - 90);
     ctx.beginPath();
@@ -461,12 +641,14 @@
     ctx.lineTo(x + width * .36, y + height * .43);
     ctx.lineTo(x + width * .53, y + height * .52);
     ctx.lineTo(x + width * .8, y + height * .34);
-    ctx.strokeStyle = "rgba(98, 244, 227, .5)";
+    ctx.strokeStyle = theme.accent;
+    ctx.globalAlpha = .55;
     ctx.lineWidth = 1;
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
-  function drawInstrumentRack(x, y, width, height, time) {
+  function drawInstrumentRack(x, y, width, height, time, theme) {
     ctx.fillStyle = "rgba(6, 14, 20, .84)";
     ctx.fillRect(x, y, width, height);
     ctx.strokeStyle = "rgba(126, 173, 180, .22)";
@@ -476,65 +658,145 @@
     ctx.fillStyle = "#9fb6b8";
     ctx.font = "7px monospace";
     ctx.fillText("ANODE VOLTAGE", x + 16, y + 25);
-    ctx.strokeStyle = "rgba(98, 244, 227, .54)";
+    ctx.strokeStyle = theme.secondary;
     ctx.beginPath();
     ctx.arc(x + width * .54, y + 48, 13, Math.PI * 1.1, Math.PI * (1.72 + Math.sin(time) * .05));
     ctx.stroke();
-    ctx.fillStyle = "#ff9a57";
+    ctx.fillStyle = theme.warm;
     ctx.fillRect(x + width - 30, y + 42, 4, 12);
-    ctx.fillStyle = "#62f4e3";
+    ctx.fillStyle = theme.accent;
     ctx.fillRect(x + 17, y + 91, width - 34, 3);
     for (let i = 0; i < 3; i += 1) {
-      ctx.fillStyle = i === Math.floor((time * 2) % 3) ? "rgba(98,244,227,.9)" : "rgba(98,244,227,.2)";
+      ctx.fillStyle = theme.accent;
+      ctx.globalAlpha = i === Math.floor((time * 2) % 3) ? .95 : .2;
       ctx.fillRect(x + 17 + i * 13, y + 108, 6, 6);
     }
+    ctx.globalAlpha = 1;
     ctx.strokeStyle = "rgba(130, 170, 175, .18)";
     for (let i = 0; i < 3; i += 1) {
       ctx.strokeRect(x + 14, y + 130 + i * 48, width - 28, 37);
     }
   }
 
-  function drawVacuumTube(x, y, radius, time) {
-    const glow = ctx.createRadialGradient(x, y + radius * .4, 1, x, y + radius * .4, radius * 1.1);
-    glow.addColorStop(0, "rgba(78, 243, 224, .18)");
-    glow.addColorStop(1, "rgba(78, 243, 224, 0)");
+  function drawVacuumTube(x, y, radius, time, theme, phase) {
+    ctx.save();
+    const pulse = .82 + (Math.sin(time * 2.2 + phase) + 1) * .09;
+    const glow = ctx.createRadialGradient(x, y, radius * .12, x, y, radius * 1.7);
+    glow.addColorStop(0, "rgba(87, 238, 231, .2)");
+    glow.addColorStop(1, "rgba(5, 13, 19, 0)");
     ctx.fillStyle = glow;
-    ctx.fillRect(x - radius * 1.3, y - radius * .3, radius * 2.6, radius * 3);
+    ctx.fillRect(x - radius * 1.8, y - radius * 1.8, radius * 3.6, radius * 3.6);
+
+    const glass = ctx.createLinearGradient(x - radius * .5, y, x + radius * .5, y);
+    glass.addColorStop(0, "rgba(99, 164, 184, .04)");
+    glass.addColorStop(.28, "rgba(180, 236, 237, .18)");
+    glass.addColorStop(.55, "rgba(34, 95, 116, .1)");
+    glass.addColorStop(1, "rgba(167, 224, 231, .04)");
     ctx.beginPath();
-    ctx.roundRect(x - radius * .5, y - radius, radius, radius * 2.1, radius * .45);
-    ctx.fillStyle = "rgba(84, 150, 155, .09)";
+    ctx.roundRect(x - radius * .48, y - radius, radius * .96, radius * 2, radius * .43);
+    ctx.fillStyle = glass;
     ctx.fill();
-    ctx.strokeStyle = "rgba(143, 213, 211, .34)";
+    ctx.strokeStyle = "rgba(167, 224, 231, .45)";
     ctx.lineWidth = 1.2;
     ctx.stroke();
+
     ctx.beginPath();
-    ctx.moveTo(x, y - radius * .55);
-    ctx.lineTo(x, y + radius * .5);
-    ctx.strokeStyle = `rgba(98, 244, 227, ${.55 + Math.sin(time * 2) * .17})`;
-    ctx.lineWidth = 2;
-    ctx.shadowColor = "#62f4e3";
-    ctx.shadowBlur = 12;
+    ctx.moveTo(x - radius * .2, y - radius * .62);
+    ctx.lineTo(x - radius * .2, y + radius * .5);
+    ctx.lineTo(x + radius * .2, y + radius * .5);
+    ctx.strokeStyle = theme.warm;
+    ctx.globalAlpha = pulse;
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = theme.warm;
+    ctx.shadowBlur = 8;
     ctx.stroke();
+    ctx.beginPath();
+    const chargeY = y - radius * .55 + ((time * .18 + phase) % 1) * radius * 1.05;
+    ctx.arc(x, chargeY, 2, 0, Math.PI * 2);
+    ctx.fillStyle = theme.secondary;
+    ctx.shadowColor = theme.secondary;
+    ctx.shadowBlur = 10;
+    ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.fillStyle = "rgba(174, 206, 204, .45)";
-    ctx.fillRect(x - radius * .55, y + radius * 1.1, radius * 1.1, 3);
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = "rgba(174, 206, 214, .42)";
+    ctx.fillRect(x - radius * .55, y + radius * 1.04, radius * 1.1, 3);
+    ctx.fillStyle = theme.accent;
+    ctx.globalAlpha = .52;
+    ctx.fillRect(x - radius * .4, y + radius * 1.13, radius * .8, 1);
+    ctx.restore();
   }
 
-  function drawBench(width, height, time) {
+  function drawGlassAnode(x, y, width, height, temperature, time, theme) {
+    const heat = Math.max(0, Math.min(1, temperature));
+    const warning = heat >= .75;
+    const warm = heat >= .35;
+    const color = warning ? theme.warning : warm ? theme.warm : theme.secondary;
+    const alpha = .16 + heat * .22 + (Math.sin(time * 3.2) + 1) * .035;
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8 + heat * 18;
+    const glow = ctx.createRadialGradient(x, y, 1, x, y, width * 1.35);
+    glow.addColorStop(0, warning ? "rgba(255, 76, 62, .2)" : warm ? "rgba(255, 155, 78, .18)" : "rgba(70, 180, 255, .16)");
+    glow.addColorStop(1, "rgba(8, 14, 20, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - width * 1.4, y - height * .8, width * 2.8, height * 1.6);
+
+    const glass = ctx.createLinearGradient(x - width / 2, y, x + width / 2, y);
+    glass.addColorStop(0, "rgba(112, 190, 207, .06)");
+    glass.addColorStop(.35, `rgba(207, 240, 236, ${.08 + heat * .08})`);
+    glass.addColorStop(.55, `rgba(255, 133, 76, ${heat * .18})`);
+    glass.addColorStop(1, "rgba(102, 175, 194, .05)");
+    ctx.beginPath();
+    ctx.roundRect(x - width / 2, y - height / 2, width, height, width * .42);
+    ctx.fillStyle = glass;
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = .38 + heat * .45 + (Math.sin(time * 4) + 1) * .06;
+    ctx.lineWidth = warning ? 1.8 : 1.2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x, y - height * .28);
+    ctx.lineTo(x - width * .12, y - height * .05);
+    ctx.lineTo(x + width * .12, y + height * .1);
+    ctx.lineTo(x, y + height * .3);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha + .25;
+    ctx.lineWidth = 1.5 + heat;
+    ctx.shadowBlur = 10 + heat * 12;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "rgba(204, 230, 229, .55)";
+    ctx.fillRect(x - width * .31, y - height * .56, width * .62, 3);
+    ctx.fillRect(x - width * .31, y + height * .53, width * .62, 3);
+    ctx.restore();
+  }
+
+  function drawBench(width, height, time, theme) {
     const y = height * .82;
     const gradient = ctx.createLinearGradient(0, y, 0, height);
-    gradient.addColorStop(0, "rgba(29, 47, 54, .82)");
-    gradient.addColorStop(1, "rgba(7, 15, 20, .96)");
+    gradient.addColorStop(0, "rgba(35, 54, 63, .9)");
+    gradient.addColorStop(1, "rgba(5, 12, 18, .98)");
     ctx.fillStyle = gradient;
     ctx.fillRect(0, y, width, height - y);
-    ctx.fillStyle = "rgba(112, 165, 169, .28)";
-    ctx.fillRect(0, y, width, 2);
-    ctx.fillStyle = "rgba(98, 244, 227, .38)";
-    ctx.fillRect(width * .08, y + 12, width * .21, 1);
-    ctx.fillStyle = "rgba(255, 154, 87, .44)";
+    ctx.fillStyle = "rgba(159, 191, 197, .28)";
+    ctx.fillRect(0, y, width, 3);
+    ctx.fillStyle = theme.accent;
+    ctx.globalAlpha = .52;
+    ctx.fillRect(width * .06, y + 8, width * .88, 1);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "rgba(9, 19, 26, .9)";
+    ctx.fillRect(width * .1, y + 20, width * .14, height * .11);
+    ctx.fillRect(width * .76, y + 20, width * .14, height * .11);
+    ctx.fillStyle = theme.warning;
+    ctx.globalAlpha = .55 + Math.sin(time * 2) * .2;
     ctx.beginPath();
-    ctx.arc(width * .92, y + 17, 2 + Math.sin(time * 2) * .5, 0, Math.PI * 2);
+    ctx.arc(width * .92, y + 17, 2, 0, Math.PI * 2);
     ctx.fill();
+    ctx.globalAlpha = 1;
   }
 
   function drawVignette(width, height) {
@@ -547,25 +809,16 @@
 
   function drawGameplay(width, height, time) {
     const pulse = state.beatFlash > 0;
+    const theme = ENVIRONMENT_THEMES[state.levelIndex] || ENVIRONMENT_THEMES[0];
     const roomInset = Math.min(width, height) * .06;
-    ctx.strokeStyle = pulse ? "rgba(98, 244, 227, .62)" : "rgba(98, 244, 227, .1)";
+    ctx.strokeStyle = pulse ? theme.accent : "rgba(98, 244, 227, .1)";
     ctx.strokeRect(roomInset, height * .16, width - roomInset * 2, height * .64);
 
     state.anodes.forEach((anode) => {
       const x = anode.x * width;
       const y = anode.y * height;
-      ctx.beginPath();
-      ctx.arc(x, y, anode.radius, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(255, 130, 72, .07)";
-      ctx.fill();
-      ctx.strokeStyle = `rgba(255, 154, 87, ${.28 + anode.temperature * .55})`;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(x, y, anode.radius * .58, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(255, 172, 108, .3)";
-      ctx.stroke();
-      ctx.fillStyle = "rgba(255, 181, 115, .58)";
+      drawGlassAnode(x, y, anode.radius * 2.7, anode.radius * 3.1, anode.temperature, time, theme);
+      ctx.fillStyle = anode.temperature >= .75 ? theme.warning : theme.warm;
       ctx.font = "7px monospace";
       ctx.fillText("ANODE", x - 14, y + anode.radius + 12);
     });
