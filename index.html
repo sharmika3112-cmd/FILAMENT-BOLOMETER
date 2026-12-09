@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071018">
+  <title>VACUUM PULSE</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Vacuum Pulse home">
+        <span class="brand-mark" aria-hidden="true">VP</span>
+        <span>VACUUM <b>PULSE</b></span>
+      </a>
+      <div class="topbar-status"><span class="status-dot"></span> LAB SYSTEMS ONLINE</div>
+    </header>
+
+    <section class="game-frame" aria-label="Vacuum Pulse game">
+      <canvas id="gameCanvas" aria-label="Dark laboratory chamber. Aim with your mouse and scan for hidden heat sources."></canvas>
+
+      <section id="hud" class="hud" aria-live="polite" hidden>
+        <div class="hud-card"><span class="hud-label">CHAMBER</span><strong id="hudLevel">01 / 05</strong><small id="hudTitle">SENSOR TRAINING</small></div>
+        <div class="hud-card hud-score"><span class="hud-label">SPECTRUM SCORE</span><strong id="hudScore">000000</strong></div>
+        <div class="hud-card"><span class="hud-label">TIME REMAINING</span><strong id="hudTimer">01:30</strong></div>
+        <div class="hud-card temperature-card">
+          <div class="temperature-heading"><span class="hud-label">SENSOR TEMP</span><strong id="hudTemperature">22°C</strong></div>
+          <div class="temperature-track"><span id="temperatureFill"></span></div>
+        </div>
+        <button id="pauseButton" class="icon-button" type="button" aria-label="Pause game">Ⅱ</button>
+      </section>
+
+      <div class="pulse-readout" aria-hidden="true">
+        <span class="pulse-label">RHYTHM SIGNAL</span>
+        <span class="pulse-bars"><i></i><i></i><i></i><i></i><i></i></span>
+        <span id="pulseStatus">STANDBY</span>
+      </div>
+
+      <section id="mainMenu" class="screen-panel">
+        <div class="eyebrow"><span class="eyebrow-line"></span> FIELD RESEARCH DIVISION</div>
+        <h1>VACUUM<br><span>PULSE</span></h1>
+        <p class="panel-copy">Read the rhythm. Find the heat.<br>Map the unseen spectrum.</p>
+        <div class="menu-actions">
+          <button id="startButton" class="primary-button" type="button">INITIALIZE SENSOR <span>↗</span></button>
+          <button id="levelSelectButton" class="secondary-button" type="button">CHAMBER SELECT</button>
+        </div>
+        <div class="control-hint"><span class="keycap">WASD / MOUSE</span> AIM <span class="hint-divider">/</span> <span class="keycap">SPACE / HOLD</span> SCAN</div>
+      </section>
+
+      <section id="levelSelect" class="screen-panel level-panel" hidden>
+        <div class="eyebrow"><span class="eyebrow-line"></span> SELECT A CHAMBER</div>
+        <h2>LABORATORY<br><span>ARCHIVE</span></h2>
+        <div id="levelList" class="level-list"></div>
+        <button id="backFromLevels" class="text-button" type="button">← BACK TO MAIN MENU</button>
+      </section>
+
+      <section id="pauseScreen" class="screen-panel compact-panel" hidden>
+        <div class="eyebrow"><span class="eyebrow-line"></span> SIGNAL HELD</div>
+        <h2>SYSTEM<br><span>PAUSED</span></h2>
+        <p class="panel-copy">The chamber is stable. Resume when ready.</p>
+        <button id="resumeButton" class="primary-button" type="button">RESUME SCAN <span>↗</span></button>
+        <button id="pauseMenuButton" class="text-button" type="button">RETURN TO MAIN MENU</button>
+      </section>
+
+      <section id="resultScreen" class="screen-panel compact-panel" hidden>
+        <div id="resultEyebrow" class="eyebrow"><span class="eyebrow-line"></span> CHAMBER REPORT</div>
+        <h2 id="resultTitle">SPECTRUM<br><span>MAPPED</span></h2>
+        <p id="resultCopy" class="panel-copy">Heat signature confirmed.</p>
+        <button id="resultPrimary" class="primary-button" type="button">CONTINUE <span>↗</span></button>
+        <button id="resultMenuButton" class="text-button" type="button">RETURN TO MAIN MENU</button>
+      </section>
+
+      <div class="frame-caption"><span>VACUUM CHAMBER · 01</span><span>FIELD UNIT 07 <i>●</i></span></div>
+    </section>
+
+    <footer class="footer">
+      <span>THERMAL IMAGING ARRAY <b>v.01</b></span>
+      <span>FOLLOW THE SIGNAL <i>—</i> TRUST THE PULSE</span>
+    </footer>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>

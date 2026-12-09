@@ -1,0 +1,666 @@
+(() => {
+  "use strict";
+
+  const GAME_STATES = Object.freeze({
+    MAIN_MENU: "MAIN_MENU",
+    LEVEL_SELECT: "LEVEL_SELECT",
+    PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
+    LEVEL_COMPLETED: "LEVEL_COMPLETED",
+    GAME_OVER: "GAME_OVER",
+    VICTORY: "VICTORY"
+  });
+
+  const STORAGE_KEY = "vacuumPulseProgress";
+  const LEVELS = [
+    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", duration: 90, pulseMs: 1800, targetCount: 1, anodeCount: 1, empEnabled: false },
+    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", duration: 100, pulseMs: 1650, targetCount: 2, anodeCount: 1, empEnabled: false },
+    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", duration: 105, pulseMs: 1500, targetCount: 2, anodeCount: 2, empEnabled: false },
+    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", duration: 110, pulseMs: 1400, targetCount: 3, anodeCount: 2, empEnabled: true },
+    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", duration: 120, pulseMs: 1250, targetCount: 4, anodeCount: 3, empEnabled: true }
+  ];
+
+  const canvas = document.querySelector("#gameCanvas");
+  const ctx = canvas.getContext("2d");
+  const elements = {
+    hud: document.querySelector("#hud"),
+    hudLevel: document.querySelector("#hudLevel"),
+    hudTitle: document.querySelector("#hudTitle"),
+    hudScore: document.querySelector("#hudScore"),
+    hudTimer: document.querySelector("#hudTimer"),
+    hudTemperature: document.querySelector("#hudTemperature"),
+    temperatureFill: document.querySelector("#temperatureFill"),
+    pulseReadout: document.querySelector(".pulse-readout"),
+    pulseStatus: document.querySelector("#pulseStatus"),
+    mainMenu: document.querySelector("#mainMenu"),
+    levelSelect: document.querySelector("#levelSelect"),
+    pauseScreen: document.querySelector("#pauseScreen"),
+    resultScreen: document.querySelector("#resultScreen"),
+    resultEyebrow: document.querySelector("#resultEyebrow"),
+    resultTitle: document.querySelector("#resultTitle"),
+    resultCopy: document.querySelector("#resultCopy"),
+    resultPrimary: document.querySelector("#resultPrimary"),
+    levelList: document.querySelector("#levelList")
+  };
+
+  const state = {
+    screen: GAME_STATES.MAIN_MENU,
+    levelIndex: 0,
+    unlockedLevel: loadProgress(),
+    score: 0,
+    remaining: LEVELS[0].duration,
+    elapsed: 0,
+    lastFrame: 0,
+    beatFlash: 0,
+    pulseCount: 0,
+    sensor: { x: 0, y: 0, angle: -0.5, active: false, temperature: 22, gain: false },
+    sources: [],
+    mappedSources: 0,
+    anodes: [],
+    switches: [],
+    emp: { active: false, nextAt: 0, remaining: 0, lastSwitch: null },
+    keys: new Set(),
+    pointer: { x: 0, y: 0, inside: false },
+    dimensions: { width: 0, height: 0, dpr: 1 }
+  };
+
+  function loadProgress() {
+    try {
+      const saved = Number(localStorage.getItem(STORAGE_KEY));
+      return Number.isInteger(saved) ? Math.min(5, Math.max(1, saved)) : 1;
+    } catch (error) {
+      console.warn("Unable to read saved Vacuum Pulse progress.", error);
+      return 1;
+    }
+  }
+
+  function saveProgress(level) {
+    state.unlockedLevel = Math.max(state.unlockedLevel, Math.min(5, level));
+    try {
+      localStorage.setItem(STORAGE_KEY, String(state.unlockedLevel));
+    } catch (error) {
+      console.warn("Unable to save Vacuum Pulse progress.", error);
+    }
+  }
+
+  function setScreen(next) {
+    state.screen = next;
+    elements.mainMenu.hidden = next !== GAME_STATES.MAIN_MENU;
+    elements.levelSelect.hidden = next !== GAME_STATES.LEVEL_SELECT;
+    elements.pauseScreen.hidden = next !== GAME_STATES.PAUSED;
+    elements.resultScreen.hidden = next !== GAME_STATES.LEVEL_COMPLETED
+      && next !== GAME_STATES.GAME_OVER
+      && next !== GAME_STATES.VICTORY;
+    elements.hud.hidden = next !== GAME_STATES.PLAYING && next !== GAME_STATES.PAUSED;
+  }
+
+  function createLevelSystems(level) {
+    const positions = [
+      { x: 0.72, y: 0.38 },
+      { x: 0.68, y: 0.65 },
+      { x: 0.81, y: 0.48 },
+      { x: 0.58, y: 0.33 }
+    ];
+    state.sources = Array.from({ length: level.targetCount }, (_, index) => ({
+      x: positions[index].x,
+      y: positions[index].y,
+      mapped: false,
+      progress: 0,
+      heat: 0.72 + index * 0.05
+    }));
+    state.anodes = Array.from({ length: level.anodeCount }, (_, index) => ({
+      x: 0.46 + index * 0.17,
+      y: index % 2 === 0 ? 0.23 : 0.75,
+      radius: 21 + (index % 2) * 3,
+      temperature: 0
+    }));
+    state.switches = [
+      { id: "COOLING", x: 0.12, y: 0.81, locked: false, active: false },
+      { id: "GAIN", x: 0.88, y: 0.81, locked: false, active: false }
+    ];
+    state.mappedSources = 0;
+    state.pulseCount = 0;
+    state.beatFlash = 0;
+    state.emp = { active: false, nextAt: level.empEnabled ? 12 : Infinity, remaining: 0, lastSwitch: null };
+  }
+
+  function startLevel(index) {
+    const level = LEVELS[index];
+    if (!level || level.id !== 1 || level.id > state.unlockedLevel) return;
+    state.levelIndex = index;
+    state.score = 0;
+    state.remaining = level.duration;
+    state.elapsed = 0;
+    state.sensor = { x: 0.28, y: 0.57, angle: -0.3, active: false, temperature: 22, gain: false };
+    createLevelSystems(level);
+    setScreen(GAME_STATES.PLAYING);
+    renderLevelList();
+    updateHud();
+  }
+
+  function renderLevelList() {
+    elements.levelList.replaceChildren();
+    LEVELS.forEach((level, index) => {
+      const unlocked = level.id <= state.unlockedLevel;
+      const available = level.id === 1;
+      const button = document.createElement("button");
+      button.className = "level-option";
+      button.type = "button";
+      button.disabled = !unlocked || !available;
+      const tag = available ? level.difficulty : unlocked ? "COMING SOON" : "LOCKED";
+      button.innerHTML = `<span class="level-number">0${level.id}</span><span class="level-name">${level.title}</span><span class="level-tag">${tag}</span>`;
+      if (unlocked && available) button.addEventListener("click", () => startLevel(index));
+      elements.levelList.append(button);
+    });
+  }
+
+  function updateHud() {
+    const level = LEVELS[state.levelIndex];
+    elements.hudLevel.textContent = `0${level.id} / 05`;
+    elements.hudTitle.textContent = level.title;
+    elements.hudScore.textContent = String(state.score).padStart(6, "0");
+    const seconds = Math.max(0, Math.ceil(state.remaining));
+    elements.hudTimer.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+    elements.hudTemperature.textContent = `${Math.round(state.sensor.temperature)}°C`;
+    const heat = Math.max(0, Math.min(100, (state.sensor.temperature - 20) / 0.8));
+    elements.temperatureFill.style.width = `${heat}%`;
+    const hot = state.sensor.temperature >= 65;
+    elements.temperatureFill.style.background = hot ? "var(--orange)" : "var(--cyan)";
+    elements.temperatureFill.style.boxShadow = hot ? "0 0 8px var(--orange)" : "0 0 8px var(--cyan)";
+    elements.pulseReadout.classList.toggle("beat", state.beatFlash > 0);
+    elements.pulseStatus.textContent = state.emp.active ? "EMP LOCK"
+      : state.sensor.active ? "SCANNING" : "READY";
+  }
+
+  function finishLevel() {
+    const completedLevel = LEVELS[state.levelIndex];
+    state.sensor.active = false;
+    saveProgress(completedLevel.id + 1);
+    setScreen(GAME_STATES.LEVEL_COMPLETED);
+    elements.resultEyebrow.innerHTML = '<span class="eyebrow-line"></span> CHAMBER REPORT';
+    elements.resultTitle.innerHTML = "SPECTRUM<br><span>MAPPED</span>";
+    elements.resultCopy.textContent = `${completedLevel.title} complete. Progress saved; additional chambers are coming soon.`;
+    elements.resultPrimary.textContent = "RETURN TO ARCHIVE";
+    elements.resultPrimary.onclick = () => {
+      renderLevelList();
+      setScreen(GAME_STATES.LEVEL_SELECT);
+    };
+  }
+
+  function endGame(reason) {
+    state.sensor.active = false;
+    setScreen(GAME_STATES.GAME_OVER);
+    elements.resultEyebrow.innerHTML = '<span class="eyebrow-line"></span> SIGNAL LOST';
+    elements.resultTitle.innerHTML = "SCAN<br><span>ABORTED</span>";
+    elements.resultCopy.textContent = `${reason} Your current spectrum score was ${String(state.score).padStart(6, "0")}.`;
+    elements.resultPrimary.innerHTML = 'RETRY CHAMBER <span>↗</span>';
+    elements.resultPrimary.onclick = () => startLevel(state.levelIndex);
+  }
+
+  function angleDifference(a, b) {
+    return Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  }
+
+  function activateSwitch(key) {
+    if (state.screen !== GAME_STATES.PLAYING || state.emp.active) return;
+    const labSwitch = state.switches[Number(key) - 1];
+    if (!labSwitch || labSwitch.locked) {
+      if (labSwitch && labSwitch.locked) elements.pulseStatus.textContent = "LOCKED";
+      return;
+    }
+    labSwitch.active = !labSwitch.active;
+    state.emp.lastSwitch = labSwitch.id;
+    if (labSwitch.id === "COOLING" && labSwitch.active) {
+      state.sensor.temperature = Math.max(22, state.sensor.temperature - 15);
+    }
+    if (labSwitch.id === "GAIN") state.sensor.gain = labSwitch.active;
+  }
+
+  function updatePointerAim() {
+    if (!state.pointer.inside) return;
+    state.sensor.angle = Math.atan2(state.pointer.y - state.sensor.y * state.dimensions.height, state.pointer.x - state.sensor.x * state.dimensions.width);
+  }
+
+  function aimFromKeys(dt) {
+    const horizontal = Number(state.keys.has("ArrowRight") || state.keys.has("d"))
+      - Number(state.keys.has("ArrowLeft") || state.keys.has("a"));
+    const vertical = Number(state.keys.has("ArrowDown") || state.keys.has("s"))
+      - Number(state.keys.has("ArrowUp") || state.keys.has("w"));
+    if (horizontal || vertical) {
+      state.sensor.angle = Math.atan2(vertical, horizontal);
+      state.pointer.inside = false;
+    }
+    if (dt === 0) return;
+  }
+
+  function pulseScan() {
+    state.pulseCount += 1;
+    state.beatFlash = 0.32;
+    if (!state.sensor.active || state.emp.active) return;
+    const width = state.dimensions.width;
+    const height = state.dimensions.height;
+    const sx = state.sensor.x * width;
+    const sy = state.sensor.y * height;
+
+    for (const source of state.sources) {
+      if (source.mapped) continue;
+      const dx = source.x * width - sx;
+      const dy = source.y * height - sy;
+      const sourceAngle = Math.atan2(dy, dx);
+      const distance = Math.hypot(dx, dy);
+      if (Math.abs(angleDifference(sourceAngle, state.sensor.angle)) < 0.105 && distance < Math.min(width, height) * 0.72) {
+        source.progress += 1;
+        if (source.progress >= 3) {
+          source.mapped = true;
+          state.mappedSources += 1;
+          state.score += state.sensor.gain ? 1500 : 1000;
+          if (state.mappedSources === state.sources.length) finishLevel();
+        } else {
+          state.score += state.sensor.gain ? 150 : 100;
+        }
+      }
+    }
+  }
+
+  function update(dt) {
+    if (state.screen !== GAME_STATES.PLAYING) return;
+    const level = LEVELS[state.levelIndex];
+    state.elapsed += dt;
+    state.remaining -= dt;
+    state.beatFlash = Math.max(0, state.beatFlash - dt);
+    const beatInterval = level.pulseMs / 1000;
+    if (state.elapsed >= state.pulseCount * beatInterval) pulseScan();
+
+    if (level.empEnabled && state.elapsed >= state.emp.nextAt) {
+      state.emp.active = true;
+      state.emp.remaining = 2.5;
+      state.switches.forEach((labSwitch) => {
+        labSwitch.locked = labSwitch.id === state.emp.lastSwitch;
+      });
+      state.emp.nextAt = state.elapsed + 17;
+    }
+    if (state.emp.active) {
+      state.emp.remaining -= dt;
+      if (state.emp.remaining <= 0) {
+        state.emp.active = false;
+        state.switches.forEach((labSwitch) => { labSwitch.locked = false; });
+      }
+    }
+
+    aimFromKeys(dt);
+    const sensor = state.sensor;
+    if (sensor.active && !state.emp.active) {
+      sensor.temperature += 13 * dt;
+      if (state.switches[0] && state.switches[0].active) sensor.temperature -= 8 * dt;
+      for (const anode of state.anodes) {
+        const dx = anode.x * state.dimensions.width - sensor.x * state.dimensions.width;
+        const dy = anode.y * state.dimensions.height - sensor.y * state.dimensions.height;
+        const angle = Math.atan2(dy, dx);
+        const nearRay = Math.abs(angleDifference(angle, sensor.angle)) < 0.07;
+        if (nearRay && Math.hypot(dx, dy) < Math.min(state.dimensions.width, state.dimensions.height) * 0.58) {
+          anode.temperature = Math.min(1, anode.temperature + dt * 0.1);
+          sensor.temperature += 5 * dt;
+        }
+      }
+    } else {
+      sensor.temperature -= 8 * dt;
+    }
+    sensor.temperature = Math.max(22, sensor.temperature);
+
+    if (sensor.temperature >= 100) {
+      endGame("Sensor temperature exceeded the safe limit.");
+    } else if (state.remaining <= 0) {
+      endGame("Chamber timer expired before the spectrum was mapped.");
+    }
+    updateHud();
+  }
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    state.dimensions = { width: rect.width, height: rect.height, dpr };
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function drawBackground(width, height, time) {
+    const gradient = ctx.createLinearGradient(0, 0, width, height);
+    gradient.addColorStop(0, "#0b1c25");
+    gradient.addColorStop(.52, "#09151d");
+    gradient.addColorStop(1, "#071018");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+
+    const glow = ctx.createRadialGradient(width * .65, height * .48, 10, width * .65, height * .48, width * .62);
+    glow.addColorStop(0, "rgba(36, 112, 121, .19)");
+    glow.addColorStop(1, "rgba(5, 13, 19, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.strokeStyle = "rgba(126, 181, 190, .055)";
+    ctx.lineWidth = 1;
+    const grid = 42;
+    for (let x = 0; x < width; x += grid) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+    }
+    for (let y = 0; y < height; y += grid) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+    }
+
+    drawWallPanel(width * .07, height * .2, width * .23, height * .48);
+    drawInstrumentRack(width * .73, height * .17, width * .2, height * .49, time);
+    drawVacuumTube(width * .52, height * .28, Math.min(width, height) * .1, time);
+    drawVacuumTube(width * .43, height * .57, Math.min(width, height) * .075, time + 1.2);
+    drawBench(width, height, time);
+    drawVignette(width, height);
+  }
+
+  function drawWallPanel(x, y, width, height) {
+    ctx.fillStyle = "rgba(9, 22, 30, .72)";
+    ctx.fillRect(x, y, width, height);
+    ctx.strokeStyle = "rgba(101, 151, 160, .2)";
+    ctx.strokeRect(x, y, width, height);
+    ctx.fillStyle = "rgba(105, 167, 174, .52)";
+    ctx.fillRect(x + 13, y + 13, width - 26, 1);
+    ctx.fillStyle = "rgba(89, 134, 144, .45)";
+    ctx.font = "8px monospace";
+    ctx.fillText("THERMAL ARRAY // 04", x + 14, y + 29);
+    for (let i = 0; i < 6; i += 1) {
+      const lightX = x + 15 + i * 18;
+      ctx.beginPath();
+      ctx.fillStyle = i === 2 ? "#65eddb" : "rgba(117, 154, 161, .27)";
+      ctx.arc(lightX, y + 51, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "rgba(91, 147, 155, .21)";
+    ctx.strokeRect(x + 14, y + 70, width - 28, height - 90);
+    ctx.beginPath();
+    ctx.moveTo(x + 22, y + height * .62);
+    ctx.lineTo(x + width * .36, y + height * .43);
+    ctx.lineTo(x + width * .53, y + height * .52);
+    ctx.lineTo(x + width * .8, y + height * .34);
+    ctx.strokeStyle = "rgba(98, 244, 227, .5)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  function drawInstrumentRack(x, y, width, height, time) {
+    ctx.fillStyle = "rgba(6, 14, 20, .84)";
+    ctx.fillRect(x, y, width, height);
+    ctx.strokeStyle = "rgba(126, 173, 180, .22)";
+    ctx.strokeRect(x, y, width, height);
+    ctx.fillStyle = "#132932";
+    ctx.fillRect(x + 9, y + 13, width - 18, 56);
+    ctx.fillStyle = "#9fb6b8";
+    ctx.font = "7px monospace";
+    ctx.fillText("ANODE VOLTAGE", x + 16, y + 25);
+    ctx.strokeStyle = "rgba(98, 244, 227, .54)";
+    ctx.beginPath();
+    ctx.arc(x + width * .54, y + 48, 13, Math.PI * 1.1, Math.PI * (1.72 + Math.sin(time) * .05));
+    ctx.stroke();
+    ctx.fillStyle = "#ff9a57";
+    ctx.fillRect(x + width - 30, y + 42, 4, 12);
+    ctx.fillStyle = "#62f4e3";
+    ctx.fillRect(x + 17, y + 91, width - 34, 3);
+    for (let i = 0; i < 3; i += 1) {
+      ctx.fillStyle = i === Math.floor((time * 2) % 3) ? "rgba(98,244,227,.9)" : "rgba(98,244,227,.2)";
+      ctx.fillRect(x + 17 + i * 13, y + 108, 6, 6);
+    }
+    ctx.strokeStyle = "rgba(130, 170, 175, .18)";
+    for (let i = 0; i < 3; i += 1) {
+      ctx.strokeRect(x + 14, y + 130 + i * 48, width - 28, 37);
+    }
+  }
+
+  function drawVacuumTube(x, y, radius, time) {
+    const glow = ctx.createRadialGradient(x, y + radius * .4, 1, x, y + radius * .4, radius * 1.1);
+    glow.addColorStop(0, "rgba(78, 243, 224, .18)");
+    glow.addColorStop(1, "rgba(78, 243, 224, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - radius * 1.3, y - radius * .3, radius * 2.6, radius * 3);
+    ctx.beginPath();
+    ctx.roundRect(x - radius * .5, y - radius, radius, radius * 2.1, radius * .45);
+    ctx.fillStyle = "rgba(84, 150, 155, .09)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(143, 213, 211, .34)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, y - radius * .55);
+    ctx.lineTo(x, y + radius * .5);
+    ctx.strokeStyle = `rgba(98, 244, 227, ${.55 + Math.sin(time * 2) * .17})`;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = "#62f4e3";
+    ctx.shadowBlur = 12;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(174, 206, 204, .45)";
+    ctx.fillRect(x - radius * .55, y + radius * 1.1, radius * 1.1, 3);
+  }
+
+  function drawBench(width, height, time) {
+    const y = height * .82;
+    const gradient = ctx.createLinearGradient(0, y, 0, height);
+    gradient.addColorStop(0, "rgba(29, 47, 54, .82)");
+    gradient.addColorStop(1, "rgba(7, 15, 20, .96)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, y, width, height - y);
+    ctx.fillStyle = "rgba(112, 165, 169, .28)";
+    ctx.fillRect(0, y, width, 2);
+    ctx.fillStyle = "rgba(98, 244, 227, .38)";
+    ctx.fillRect(width * .08, y + 12, width * .21, 1);
+    ctx.fillStyle = "rgba(255, 154, 87, .44)";
+    ctx.beginPath();
+    ctx.arc(width * .92, y + 17, 2 + Math.sin(time * 2) * .5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawVignette(width, height) {
+    const gradient = ctx.createRadialGradient(width * .5, height * .5, height * .18, width * .5, height * .5, width * .74);
+    gradient.addColorStop(.5, "rgba(0,0,0,0)");
+    gradient.addColorStop(1, "rgba(0,0,0,.65)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  function drawGameplay(width, height, time) {
+    const pulse = state.beatFlash > 0;
+    const roomInset = Math.min(width, height) * .06;
+    ctx.strokeStyle = pulse ? "rgba(98, 244, 227, .62)" : "rgba(98, 244, 227, .1)";
+    ctx.strokeRect(roomInset, height * .16, width - roomInset * 2, height * .64);
+
+    state.anodes.forEach((anode) => {
+      const x = anode.x * width;
+      const y = anode.y * height;
+      ctx.beginPath();
+      ctx.arc(x, y, anode.radius, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255, 130, 72, .07)";
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 154, 87, ${.28 + anode.temperature * .55})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, anode.radius * .58, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255, 172, 108, .3)";
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255, 181, 115, .58)";
+      ctx.font = "7px monospace";
+      ctx.fillText("ANODE", x - 14, y + anode.radius + 12);
+    });
+
+    state.sources.forEach((source) => {
+      const x = source.x * width;
+      const y = source.y * height;
+      if (source.mapped) {
+        const r = 11 + Math.sin(time * 3) * 2;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 154, 87, .18)";
+        ctx.fill();
+        ctx.strokeStyle = "#ffb879";
+        ctx.stroke();
+        ctx.fillStyle = "#ffd1a0";
+        ctx.font = "8px monospace";
+        ctx.fillText("MAPPED", x - 17, y - 17);
+      } else if (source.progress > 0) {
+        ctx.beginPath();
+        ctx.arc(x, y, 5 + source.progress * 3, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 161, 93, ${.25 + source.progress * .2})`;
+        ctx.stroke();
+      }
+    });
+
+    state.switches.forEach((labSwitch) => {
+      const x = labSwitch.x * width;
+      const y = labSwitch.y * height;
+      ctx.fillStyle = "rgba(6, 18, 24, .8)";
+      ctx.fillRect(x - 24, y - 9, 48, 18);
+      ctx.strokeStyle = labSwitch.locked ? "rgba(102, 144, 255, .75)"
+        : labSwitch.active ? "rgba(98, 244, 227, .8)" : "rgba(98, 244, 227, .28)";
+      ctx.strokeRect(x - 24, y - 9, 48, 18);
+      ctx.fillStyle = labSwitch.locked ? "#a9c5ff" : labSwitch.active ? "#62f4e3" : "rgba(148, 183, 184, .65)";
+      ctx.font = "6px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`${labSwitch.id} [${labSwitch.id === "COOLING" ? "1" : "2"}]`, x, y + 2);
+      ctx.textAlign = "left";
+    });
+
+    drawSensor(width, height);
+    if (state.emp.active) {
+      ctx.fillStyle = "rgba(94, 144, 255, .13)";
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = "#a9c5ff";
+      ctx.textAlign = "center";
+      ctx.font = "11px monospace";
+      ctx.fillText("EMP DISTORTION // SWITCH LOCK", width / 2, height * .74);
+      ctx.textAlign = "left";
+    }
+  }
+
+  function drawSensor(width, height) {
+    const sensor = state.sensor;
+    const x = sensor.x * width;
+    const y = sensor.y * height;
+    const beamLength = Math.min(width, height) * .7;
+    const endX = x + Math.cos(sensor.angle) * beamLength;
+    const endY = y + Math.sin(sensor.angle) * beamLength;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(endX, endY);
+    ctx.strokeStyle = sensor.active && !state.emp.active ? "rgba(98, 244, 227, .76)" : "rgba(98, 244, 227, .22)";
+    ctx.lineWidth = sensor.active ? 2 : 1;
+    ctx.shadowColor = "#62f4e3";
+    ctx.shadowBlur = sensor.active ? 14 : 4;
+    ctx.stroke();
+    if (sensor.active && !state.emp.active) {
+      ctx.beginPath();
+      ctx.arc(x, y, beamLength, sensor.angle - .025, sensor.angle + .025);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(98, 244, 227, .035)";
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(x, y, 12, 0, Math.PI * 2);
+    ctx.fillStyle = "#0a1920";
+    ctx.fill();
+    ctx.strokeStyle = sensor.active ? "#62f4e3" : "rgba(160, 204, 207, .7)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = sensor.active ? "#62f4e3" : "#b7cdcc";
+    ctx.fill();
+  }
+
+  function render(timestamp) {
+    const { width, height } = state.dimensions;
+    const time = timestamp / 1000;
+    ctx.clearRect(0, 0, width, height);
+    drawBackground(width, height, time);
+    if (state.screen === GAME_STATES.PLAYING || state.screen === GAME_STATES.PAUSED
+      || state.screen === GAME_STATES.LEVEL_COMPLETED || state.screen === GAME_STATES.GAME_OVER
+      || state.screen === GAME_STATES.VICTORY) {
+      drawGameplay(width, height, time);
+    }
+    requestAnimationFrame(render);
+  }
+
+  function gameLoop(timestamp) {
+    if (!state.lastFrame) state.lastFrame = timestamp;
+    const dt = Math.min((timestamp - state.lastFrame) / 1000, 0.05);
+    state.lastFrame = timestamp;
+    update(dt);
+    requestAnimationFrame(gameLoop);
+  }
+
+  function setPointer(event) {
+    const rect = canvas.getBoundingClientRect();
+    state.pointer.x = event.clientX - rect.left;
+    state.pointer.y = event.clientY - rect.top;
+    state.pointer.inside = true;
+    updatePointerAim();
+  }
+
+  document.querySelector("#startButton").addEventListener("click", () => startLevel(0));
+  document.querySelector("#levelSelectButton").addEventListener("click", () => {
+    renderLevelList();
+    setScreen(GAME_STATES.LEVEL_SELECT);
+  });
+  document.querySelector("#backFromLevels").addEventListener("click", () => setScreen(GAME_STATES.MAIN_MENU));
+  document.querySelector("#pauseButton").addEventListener("click", () => {
+    state.sensor.active = false;
+    setScreen(GAME_STATES.PAUSED);
+  });
+  document.querySelector("#resumeButton").addEventListener("click", () => setScreen(GAME_STATES.PLAYING));
+  document.querySelector("#pauseMenuButton").addEventListener("click", () => setScreen(GAME_STATES.MAIN_MENU));
+  document.querySelector("#resultMenuButton").addEventListener("click", () => setScreen(GAME_STATES.MAIN_MENU));
+
+  canvas.addEventListener("pointermove", setPointer);
+  canvas.addEventListener("pointerdown", (event) => {
+    setPointer(event);
+    if (event.button === 0 && state.screen === GAME_STATES.PLAYING) {
+      state.sensor.active = true;
+      canvas.setPointerCapture(event.pointerId);
+    }
+  });
+  canvas.addEventListener("pointerup", () => { state.sensor.active = false; });
+  canvas.addEventListener("pointercancel", () => { state.sensor.active = false; });
+  canvas.addEventListener("pointerleave", () => { state.pointer.inside = false; });
+  window.addEventListener("keydown", (event) => {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    state.keys.add(key);
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
+    if (event.key === " " && state.screen === GAME_STATES.PLAYING) state.sensor.active = true;
+    if (!event.repeat && (event.key === "1" || event.key === "2")) activateSwitch(event.key);
+    if (event.key === "Escape") {
+      if (state.screen === GAME_STATES.PLAYING) {
+        state.sensor.active = false;
+        setScreen(GAME_STATES.PAUSED);
+      } else if (state.screen === GAME_STATES.PAUSED) {
+        setScreen(GAME_STATES.PLAYING);
+      } else if (state.screen === GAME_STATES.LEVEL_SELECT) {
+        setScreen(GAME_STATES.MAIN_MENU);
+      }
+    }
+  });
+  window.addEventListener("keyup", (event) => {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    state.keys.delete(key);
+    if (event.key === " ") state.sensor.active = false;
+  });
+  window.addEventListener("blur", () => {
+    state.keys.clear();
+    state.sensor.active = false;
+  });
+  window.addEventListener("resize", resizeCanvas);
+
+  resizeCanvas();
+  setScreen(GAME_STATES.MAIN_MENU);
+  requestAnimationFrame(gameLoop);
+  requestAnimationFrame(render);
+})();
