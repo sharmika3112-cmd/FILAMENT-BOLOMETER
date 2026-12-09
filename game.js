@@ -98,6 +98,7 @@
   const ctx = canvas.getContext("2d");
   const settings = loadSettings();
   const elements = {
+    gameFrame: document.querySelector(".game-frame"),
     hud: document.querySelector("#hud"),
     hudLevel: document.querySelector("#hudLevel"),
     hudTitle: document.querySelector("#hudTitle"),
@@ -110,6 +111,12 @@
     temperatureFill: document.querySelector("#temperatureFill"),
     pulseReadout: document.querySelector(".pulse-readout"),
     pulseStatus: document.querySelector("#pulseStatus"),
+    controlsGuide: document.querySelector("#controlsGuide"),
+    touchActivateButton: document.querySelector("#touchActivateButton"),
+    controlMove: document.querySelector("#controlMove"),
+    controlAim: document.querySelector("#controlAim"),
+    controlActivate: document.querySelector("#controlActivate"),
+    controlRotate: document.querySelector("#controlRotate"),
     mainMenu: document.querySelector("#mainMenu"),
     levelSelect: document.querySelector("#levelSelect"),
     howToPlayScreen: document.querySelector("#howToPlayScreen"),
@@ -148,6 +155,197 @@
     pointer: { x: 0, y: 0, clientX: 0, clientY: 0, inside: false },
     dimensions: { width: 0, height: 0, dpr: 1 }
   };
+
+  class InputManager {
+    constructor() {
+      this.canvas = canvas;
+      this.keys = state.keys;
+      this.pointer = state.pointer;
+      this.activationSources = new Set();
+      this.bound = false;
+      this.bind();
+    }
+
+    bind() {
+      if (this.bound) return;
+      this.bound = true;
+      this.canvasPointerMove = this.onCanvasPointerMove.bind(this);
+      this.canvasPointerDown = this.onCanvasPointerDown.bind(this);
+      this.canvasPointerUp = this.onCanvasPointerUp.bind(this);
+      this.canvasPointerCancel = this.onCanvasPointerCancel.bind(this);
+      this.canvasPointerLeave = this.onCanvasPointerLeave.bind(this);
+      this.activationPointerDown = this.onActivationPointerDown.bind(this);
+      this.activationPointerUp = this.onActivationPointerUp.bind(this);
+      this.activationPointerCancel = this.onActivationPointerCancel.bind(this);
+      this.keyDown = this.onKeyDown.bind(this);
+      this.keyUp = this.onKeyUp.bind(this);
+      this.windowBlur = this.onWindowBlur.bind(this);
+      this.visibilityChange = this.onVisibilityChange.bind(this);
+
+      this.canvas.addEventListener("pointermove", this.canvasPointerMove);
+      this.canvas.addEventListener("pointerdown", this.canvasPointerDown, { passive: false });
+      this.canvas.addEventListener("pointerup", this.canvasPointerUp);
+      this.canvas.addEventListener("pointercancel", this.canvasPointerCancel);
+      this.canvas.addEventListener("lostpointercapture", this.canvasPointerCancel);
+      this.canvas.addEventListener("pointerleave", this.canvasPointerLeave);
+      elements.touchActivateButton.addEventListener("pointerdown", this.activationPointerDown, { passive: false });
+      elements.touchActivateButton.addEventListener("pointerup", this.activationPointerUp);
+      elements.touchActivateButton.addEventListener("pointercancel", this.activationPointerCancel);
+      elements.touchActivateButton.addEventListener("lostpointercapture", this.activationPointerCancel);
+      window.addEventListener("keydown", this.keyDown);
+      window.addEventListener("keyup", this.keyUp);
+      window.addEventListener("blur", this.windowBlur);
+      window.addEventListener("resize", resizeCanvas);
+      document.addEventListener("visibilitychange", this.visibilityChange);
+    }
+
+    isTextInput(target) {
+      if (!(target instanceof HTMLElement)) return false;
+      if (target.isContentEditable || target.closest("textarea, [contenteditable='true'], [role='textbox']")) return true;
+      const input = target.closest("input");
+      return input instanceof HTMLInputElement
+        && !["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"].includes(input.type);
+    }
+
+    isInteractiveControl(target) {
+      return target instanceof HTMLElement && Boolean(target.closest("button, a, summary, input, textarea, select"));
+    }
+
+    updatePointer(event) {
+      const rect = this.canvas.getBoundingClientRect();
+      if (event.pointerType === "touch") elements.gameFrame.classList.add("has-touch");
+      this.pointer.clientX = event.clientX;
+      this.pointer.clientY = event.clientY;
+      this.pointer.x = event.clientX - rect.left;
+      this.pointer.y = event.clientY - rect.top;
+      this.pointer.inside = true;
+      state.sensor.aimMode = "mouse";
+    }
+
+    setActivationSource(source, active) {
+      const wasActive = state.sensor.active;
+      if (active && state.screen === GAME_STATES.PLAYING) this.activationSources.add(source);
+      else this.activationSources.delete(source);
+      state.sensor.active = this.activationSources.size > 0 && state.screen === GAME_STATES.PLAYING;
+      elements.touchActivateButton.setAttribute("aria-pressed", String(state.sensor.active));
+      if (wasActive !== state.sensor.active) updateHud();
+    }
+
+    releasePointer(event) {
+      this.setActivationSource(`pointer-${event.pointerId}`, false);
+    }
+
+    onCanvasPointerMove(event) {
+      this.updatePointer(event);
+    }
+
+    onCanvasPointerDown(event) {
+      this.updatePointer(event);
+      if (state.screen !== GAME_STATES.PLAYING) return;
+      if (event.pointerType === "touch") {
+        event.preventDefault();
+      } else if (event.button === 0) {
+        this.setActivationSource(`pointer-${event.pointerId}`, true);
+        this.canvas.setPointerCapture(event.pointerId);
+      }
+    }
+
+    onCanvasPointerUp(event) {
+      this.updatePointer(event);
+      this.releasePointer(event);
+    }
+
+    onCanvasPointerCancel(event) {
+      this.releasePointer(event);
+      if (event.pointerType === "touch") this.pointer.inside = false;
+    }
+
+    onCanvasPointerLeave(event) {
+      if (event.pointerType !== "touch") this.pointer.inside = false;
+    }
+
+    onActivationPointerDown(event) {
+      if (state.screen !== GAME_STATES.PLAYING || (event.pointerType !== "touch" && event.button !== 0)) return;
+      event.preventDefault();
+      if (event.pointerType !== "touch") elements.touchActivateButton.setPointerCapture(event.pointerId);
+      this.setActivationSource(`pointer-${event.pointerId}`, true);
+    }
+
+    onActivationPointerUp(event) {
+      this.releasePointer(event);
+    }
+
+    onActivationPointerCancel(event) {
+      this.releasePointer(event);
+    }
+
+    onKeyDown(event) {
+      if (this.isTextInput(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      const interactiveControl = event.target !== elements.touchActivateButton && this.isInteractiveControl(event.target);
+      const gameplayKeys = ["w", "a", "s", "d", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "q", "e", " "];
+      if ((state.screen === GAME_STATES.PLAYING || state.screen === GAME_STATES.PAUSED)
+        && gameplayKeys.includes(key) && !interactiveControl) {
+        event.preventDefault();
+      }
+
+      if (key === "Escape" && !event.repeat) {
+        this.handleEscape();
+        return;
+      }
+      if (key === "r" && !event.repeat
+        && [GAME_STATES.PLAYING, GAME_STATES.PAUSED, GAME_STATES.LEVEL_COMPLETED, GAME_STATES.GAME_OVER].includes(state.screen)) {
+        event.preventDefault();
+        this.clearHeld();
+        startLevel(state.levelIndex);
+        return;
+      }
+      if (state.screen !== GAME_STATES.PLAYING || interactiveControl) return;
+
+      if (["w", "a", "s", "d", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "q", "e"].includes(key)) {
+        this.keys.add(key);
+      } else if (key === " ") {
+        this.setActivationSource("keyboard-space", true);
+      } else if (!event.repeat && (key === "1" || key === "2")) {
+        activateSwitch(key);
+      }
+    }
+
+    onKeyUp(event) {
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      this.keys.delete(key);
+      if (key === " ") this.setActivationSource("keyboard-space", false);
+    }
+
+    handleEscape() {
+      if (state.screen === GAME_STATES.PLAYING) {
+        this.clearHeld();
+        setScreen(GAME_STATES.PAUSED);
+      } else if (state.screen === GAME_STATES.PAUSED) {
+        this.clearHeld();
+        setScreen(GAME_STATES.PLAYING);
+      } else if ([GAME_STATES.LEVEL_SELECT, GAME_STATES.HOW_TO_PLAY, GAME_STATES.SETTINGS].includes(state.screen)) {
+        setScreen(GAME_STATES.MAIN_MENU);
+      }
+    }
+
+    clearHeld() {
+      this.keys.clear();
+      this.activationSources.clear();
+      state.sensor.active = false;
+      elements.touchActivateButton.setAttribute("aria-pressed", "false");
+      if (state.screen === GAME_STATES.PLAYING || state.screen === GAME_STATES.PAUSED) updateHud();
+    }
+
+    onWindowBlur() {
+      this.clearHeld();
+      this.pointer.inside = false;
+    }
+
+    onVisibilityChange() {
+      if (document.hidden) this.onWindowBlur();
+    }
+  }
 
   function loadProgress() {
     try {
@@ -205,6 +403,10 @@
   function setScreen(next) {
     state.screen = next;
     if (next !== GAME_STATES.LEVEL_SELECT) state.environmentLevelIndex = state.levelIndex;
+    elements.gameFrame.classList.toggle("is-playing", next === GAME_STATES.PLAYING);
+    elements.controlsGuide.hidden = next !== GAME_STATES.PLAYING;
+    elements.touchActivateButton.hidden = next !== GAME_STATES.PLAYING;
+    elements.touchActivateButton.setAttribute("aria-pressed", String(state.sensor.active));
     elements.mainMenu.hidden = next !== GAME_STATES.MAIN_MENU;
     elements.levelSelect.hidden = next !== GAME_STATES.LEVEL_SELECT;
     elements.howToPlayScreen.hidden = next !== GAME_STATES.HOW_TO_PLAY;
@@ -256,7 +458,7 @@
     state.elapsed = 0;
     state.sensor.reset(0.28, 0.57);
     state.pointer.inside = false;
-    state.keys.clear();
+    inputManager.clearHeld();
     createLevelSystems(level);
     setScreen(GAME_STATES.PLAYING);
     renderLevelList();
@@ -321,11 +523,18 @@
     elements.pulseReadout.classList.toggle("beat", state.beatFlash > 0);
     elements.pulseStatus.textContent = state.emp.active ? "EMP LOCK"
       : state.sensor.active ? "SCANNING" : "READY";
+    elements.controlMove.classList.toggle("is-active", state.keys.has("w") || state.keys.has("a")
+      || state.keys.has("s") || state.keys.has("d") || state.keys.has("ArrowUp")
+      || state.keys.has("ArrowLeft") || state.keys.has("ArrowDown") || state.keys.has("ArrowRight"));
+    elements.controlAim.classList.toggle("is-active", state.sensor.aimMode === "mouse" && state.pointer.inside);
+    elements.controlActivate.classList.toggle("is-active", state.sensor.active);
+    elements.controlRotate.classList.toggle("is-active", state.keys.has("q") || state.keys.has("e"));
+    elements.touchActivateButton.setAttribute("aria-pressed", String(state.sensor.active));
   }
 
   function finishLevel() {
     const completedLevel = LEVELS[state.levelIndex];
-    state.sensor.active = false;
+    inputManager.clearHeld();
     saveProgress(completedLevel.id + 1);
     setScreen(GAME_STATES.LEVEL_COMPLETED);
     elements.resultEyebrow.innerHTML = '<span class="eyebrow-line"></span> CHAMBER REPORT';
@@ -339,7 +548,7 @@
   }
 
   function endGame(reason) {
-    state.sensor.active = false;
+    inputManager.clearHeld();
     setScreen(GAME_STATES.GAME_OVER);
     elements.resultEyebrow.innerHTML = '<span class="eyebrow-line"></span> SIGNAL LOST';
     elements.resultTitle.innerHTML = "SCAN<br><span>ABORTED</span>";
@@ -365,10 +574,6 @@
       state.sensor.temperature = Math.max(22, state.sensor.temperature - 15);
     }
     if (labSwitch.id === "GAIN") state.sensor.gain = labSwitch.active;
-  }
-
-  function updatePointerAim() {
-    state.sensor.aimMode = "mouse";
   }
 
   function pulseScan() {
@@ -935,6 +1140,33 @@
       ctx.fillText("EMP DISTORTION // SWITCH LOCK", width / 2, height * .74);
       ctx.textAlign = "left";
     }
+    drawAimCursor(width, height, time);
+  }
+
+  function drawAimCursor(width, height, time) {
+    if (state.screen !== GAME_STATES.PLAYING || state.sensor.aimMode !== "mouse" || !state.pointer.inside) return;
+    const x = Math.max(0, Math.min(width, state.pointer.x));
+    const y = Math.max(0, Math.min(height, state.pointer.y));
+    const radius = 7 + (Math.sin(time * 4) + 1) * 1.2;
+    ctx.save();
+    ctx.strokeStyle = "rgba(121, 255, 239, .9)";
+    ctx.fillStyle = "rgba(121, 255, 239, .9)";
+    ctx.lineWidth = 1;
+    ctx.shadowColor = "#62f4e3";
+    ctx.shadowBlur = 9;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - radius - 5, y); ctx.lineTo(x - radius + 1, y);
+    ctx.moveTo(x + radius - 1, y); ctx.lineTo(x + radius + 5, y);
+    ctx.moveTo(x, y - radius - 5); ctx.lineTo(x, y - radius + 1);
+    ctx.moveTo(x, y + radius - 1); ctx.lineTo(x, y + radius + 5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawDetectionBeam(x, y, angle, time) {
@@ -1099,16 +1331,7 @@
     requestAnimationFrame(gameLoop);
   }
 
-  function setPointer(event) {
-    const rect = canvas.getBoundingClientRect();
-    state.pointer.clientX = event.clientX;
-    state.pointer.clientY = event.clientY;
-    state.pointer.x = event.clientX - rect.left;
-    state.pointer.y = event.clientY - rect.top;
-    state.pointer.inside = true;
-    updatePointerAim();
-  }
-
+  const inputManager = new InputManager();
   document.querySelector("#startButton").addEventListener("click", () => startLevel(0));
   document.querySelector("#levelSelectButton").addEventListener("click", () => {
     renderLevelList();
@@ -1135,58 +1358,18 @@
     updateSettingsUI();
   });
   document.querySelector("#pauseButton").addEventListener("click", () => {
-    state.sensor.active = false;
-    updateHud();
+    inputManager.clearHeld();
     setScreen(GAME_STATES.PAUSED);
   });
-  document.querySelector("#resumeButton").addEventListener("click", () => setScreen(GAME_STATES.PLAYING));
-  document.querySelector("#pauseMenuButton").addEventListener("click", () => setScreen(GAME_STATES.MAIN_MENU));
+  document.querySelector("#resumeButton").addEventListener("click", () => {
+    inputManager.clearHeld();
+    setScreen(GAME_STATES.PLAYING);
+  });
+  document.querySelector("#pauseMenuButton").addEventListener("click", () => {
+    inputManager.clearHeld();
+    setScreen(GAME_STATES.MAIN_MENU);
+  });
   document.querySelector("#resultMenuButton").addEventListener("click", () => setScreen(GAME_STATES.MAIN_MENU));
-
-  canvas.addEventListener("pointermove", setPointer);
-  canvas.addEventListener("pointerdown", (event) => {
-    setPointer(event);
-    if (event.button === 0 && state.screen === GAME_STATES.PLAYING) {
-      state.sensor.active = true;
-      canvas.setPointerCapture(event.pointerId);
-    }
-  });
-  canvas.addEventListener("pointerup", () => { state.sensor.active = false; });
-  canvas.addEventListener("pointercancel", () => { state.sensor.active = false; });
-  canvas.addEventListener("pointerleave", () => { state.pointer.inside = false; });
-  window.addEventListener("keydown", (event) => {
-    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-    const targetIsInteractive = event.target instanceof HTMLElement
-      && event.target.closest("button, a, input, summary, select, textarea");
-    state.keys.add(key);
-    if (!targetIsInteractive && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(event.key)) {
-      event.preventDefault();
-    }
-    if (event.key === " " && state.screen === GAME_STATES.PLAYING && !targetIsInteractive) state.sensor.active = true;
-    if (!event.repeat && (event.key === "1" || event.key === "2")) activateSwitch(event.key);
-    if (event.key === "Escape") {
-      if (state.screen === GAME_STATES.PLAYING) {
-        state.sensor.active = false;
-        updateHud();
-        setScreen(GAME_STATES.PAUSED);
-      } else if (state.screen === GAME_STATES.PAUSED) {
-        setScreen(GAME_STATES.PLAYING);
-      } else if (state.screen === GAME_STATES.LEVEL_SELECT || state.screen === GAME_STATES.HOW_TO_PLAY
-        || state.screen === GAME_STATES.SETTINGS) {
-        setScreen(GAME_STATES.MAIN_MENU);
-      }
-    }
-  });
-  window.addEventListener("keyup", (event) => {
-    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-    state.keys.delete(key);
-    if (event.key === " ") state.sensor.active = false;
-  });
-  window.addEventListener("blur", () => {
-    state.keys.clear();
-    state.sensor.active = false;
-  });
-  window.addEventListener("resize", resizeCanvas);
 
   resizeCanvas();
   updateSettingsUI();

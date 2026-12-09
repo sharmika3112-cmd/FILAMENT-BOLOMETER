@@ -167,6 +167,60 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .pulse-bars i:nth-child(3) { height: 15px; }
 .pulse-readout.beat .pulse-bars i { opacity: 1; animation: beat .3s ease-out; box-shadow: 0 0 7px var(--cyan); }
 #pulseStatus { min-width: 47px; color: var(--cyan); }
+.game-frame.is-playing #gameCanvas { cursor: none; touch-action: none; }
+.controls-guide {
+  position: absolute;
+  z-index: 2;
+  bottom: 51px;
+  left: 25px;
+  display: flex;
+  max-width: min(68%, 760px);
+  flex-wrap: wrap;
+  gap: 5px;
+  pointer-events: none;
+}
+.controls-guide span {
+  padding: 5px 7px;
+  border: 1px solid rgba(123, 169, 176, .2);
+  background: rgba(4, 12, 18, .72);
+  color: #8da3a8;
+  font: 7px "DM Mono", monospace;
+  letter-spacing: .06em;
+  transition: color .12s, border-color .12s, background .12s;
+}
+.controls-guide span.is-active {
+  border-color: rgba(98, 244, 227, .72);
+  background: rgba(20, 72, 76, .72);
+  color: var(--cyan);
+  box-shadow: 0 0 9px rgba(98, 244, 227, .12);
+}
+.touch-activate-button {
+  display: none;
+  position: absolute;
+  z-index: 3;
+  right: 14px;
+  bottom: 81px;
+  width: 116px;
+  min-height: 48px;
+  place-items: center;
+  border: 1px solid rgba(98, 244, 227, .65);
+  background: rgba(4, 24, 30, .88);
+  color: var(--cyan);
+  box-shadow: 0 0 18px rgba(98, 244, 227, .15), inset 0 0 12px rgba(98, 244, 227, .08);
+  cursor: pointer;
+  font: 8px "DM Mono", monospace;
+  letter-spacing: .08em;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.touch-activate-button[aria-pressed="true"] {
+  border-color: var(--orange);
+  background: rgba(61, 31, 19, .9);
+  color: #ffc08c;
+  box-shadow: 0 0 19px rgba(255, 154, 87, .28);
+}
+.game-frame.is-playing .touch-activate-button:active { transform: scale(.97); }
 
 .screen-panel {
   position: absolute;
@@ -391,9 +445,17 @@ h2 { font-size: clamp(40px, 5vw, 58px); }
   .level-option { padding: 9px 10px; }
   .pulse-readout { right: 15px; bottom: 53px; gap: 7px; font-size: 7px; }
   .pulse-label { display: none; }
+  .controls-guide { bottom: 48px; left: 12px; max-width: 66%; gap: 4px; }
+  .controls-guide span { padding: 4px 5px; font-size: 6px; }
+  .touch-activate-button { bottom: 108px; }
   .frame-caption { right: 14px; bottom: 19px; left: 14px; font-size: 7px; }
   .footer { gap: 10px; font-size: 7px; letter-spacing: .08em; }
 }
+
+@media (pointer: coarse) {
+  .touch-activate-button:not([hidden]) { display: grid; }
+}
+.game-frame.has-touch .touch-activate-button:not([hidden]) { display: grid; }
 
 @media (max-width: 420px) {
   .brand { gap: 7px; font-size: 11px; }

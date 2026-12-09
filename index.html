@@ -18,7 +18,7 @@
     </header>
 
     <section class="game-frame" aria-label="Vacuum Pulse game">
-      <canvas id="gameCanvas" tabindex="0" aria-label="Interactive laboratory chamber. Move and aim the bolometer with the keyboard or mouse; hold Space to scan."></canvas>
+      <canvas id="gameCanvas" tabindex="0" aria-label="Interactive laboratory chamber. Move and aim the bolometer with the keyboard, mouse, or touch; hold to scan."></canvas>
 
       <section id="hud" class="hud" aria-live="polite" hidden>
         <div class="hud-card"><span class="hud-label">CHAMBER</span><strong id="hudLevel">01 / 05</strong><small id="hudTitle">SENSOR TRAINING</small></div>
@@ -41,6 +41,15 @@
         <span class="pulse-bars"><i></i><i></i><i></i><i></i><i></i></span>
         <span id="pulseStatus">STANDBY</span>
       </div>
+
+      <div id="controlsGuide" class="controls-guide" role="group" aria-label="Gameplay controls" hidden>
+        <span id="controlMove">WASD / ARROWS · MOVE</span>
+        <span id="controlAim">MOUSE · AIM</span>
+        <span id="controlActivate">SPACE / CLICK · ACTIVATE</span>
+        <span id="controlRotate">Q / E · ROTATE</span>
+        <span id="controlPause">ESC · PAUSE</span>
+      </div>
+      <button id="touchActivateButton" class="touch-activate-button" type="button" aria-label="Touch and hold to activate the sensor" aria-pressed="false" hidden>HOLD TO SCAN</button>
 
       <section id="mainMenu" class="screen-panel">
         <div class="eyebrow"><span class="eyebrow-line"></span> FIELD RESEARCH DIVISION</div>
@@ -74,7 +83,7 @@
           </details>
           <details class="instruction-card">
             <summary><span>02</span> Activate the sensor</summary>
-            <p>Click and hold the left mouse button, or press and hold SPACE, to activate the sensor beam. Release to cool it down.</p>
+            <p>Click and hold the left mouse button, press and hold SPACE, or hold the mobile HOLD TO SCAN control to activate the sensor beam. Release to cool it down.</p>
           </details>
           <details class="instruction-card">
             <summary><span>03</span> Follow rhythm pulses</summary>
