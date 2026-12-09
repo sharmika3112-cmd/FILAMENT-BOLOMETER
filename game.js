@@ -185,6 +185,82 @@
       const totalCells = this.columns * this.rows;
       return totalCells ? Math.round(this.scannedCellCount / totalCells * 100) : 0;
     }
+
+    draw(context, width, height, sensor, worldWidth, worldHeight) {
+      if (!context || !width || !height || !worldWidth || !worldHeight) return;
+      const padding = 4;
+      const mapWidth = width - padding * 2;
+      const mapHeight = height - padding * 2;
+      const cellWidth = mapWidth / this.columns;
+      const cellHeight = mapHeight / this.rows;
+      context.clearRect(0, 0, width, height);
+      context.fillStyle = "rgba(4, 12, 18, .92)";
+      context.fillRect(0, 0, width, height);
+
+      this.cells.forEach((row, rowIndex) => {
+        row.forEach((scanned, columnIndex) => {
+          const x = padding + columnIndex * cellWidth;
+          const y = padding + rowIndex * cellHeight;
+          context.fillStyle = scanned ? "rgba(69, 211, 199, .2)" : "rgba(105, 132, 145, .045)";
+          context.fillRect(x, y, cellWidth, cellHeight);
+          context.strokeStyle = "rgba(132, 173, 180, .15)";
+          context.lineWidth = 0.5;
+          context.strokeRect(x, y, cellWidth, cellHeight);
+        });
+      });
+
+      context.save();
+      context.beginPath();
+      context.rect(padding, padding, mapWidth, mapHeight);
+      context.clip();
+      const sensorX = padding + sensor.x * mapWidth;
+      const sensorY = padding + sensor.y * mapHeight;
+      const rayX = Math.cos(sensor.angle) * sensor.detectionBeamLength / worldWidth * mapWidth;
+      const rayY = Math.sin(sensor.angle) * sensor.detectionBeamLength / worldHeight * mapHeight;
+      context.beginPath();
+      context.moveTo(sensorX, sensorY);
+      context.lineTo(sensorX + rayX, sensorY + rayY);
+      context.strokeStyle = "rgba(98, 244, 227, .48)";
+      context.lineWidth = 1;
+      context.stroke();
+
+      this.discoveredSources.forEach((source) => {
+        const x = padding + source.x * mapWidth;
+        const y = padding + source.y * mapHeight;
+        context.beginPath();
+        context.arc(x, y, source.mapped ? 3.2 : 2.5, 0, Math.PI * 2);
+        context.fillStyle = source.mapped ? "#ff9a57" : "#62f4e3";
+        context.shadowColor = context.fillStyle;
+        context.shadowBlur = 7;
+        context.fill();
+        context.shadowBlur = 0;
+        if (!source.mapped) {
+          context.beginPath();
+          context.arc(x, y, 4 + source.progress, 0, Math.PI * 2);
+          context.strokeStyle = "rgba(98, 244, 227, .5)";
+          context.stroke();
+        }
+      });
+
+      context.save();
+      context.translate(sensorX, sensorY);
+      context.rotate(sensor.angle);
+      context.beginPath();
+      context.moveTo(5, 0);
+      context.lineTo(-3, -3);
+      context.lineTo(-2, 0);
+      context.lineTo(-3, 3);
+      context.closePath();
+      context.fillStyle = "#d9fff8";
+      context.shadowColor = "#62f4e3";
+      context.shadowBlur = 6;
+      context.fill();
+      context.restore();
+      context.restore();
+      context.strokeStyle = "rgba(117, 184, 191, .45)";
+      context.lineWidth = 1;
+      context.strokeRect(padding, padding, mapWidth, mapHeight);
+    }
   }
 
   class RhythmManager {
@@ -330,6 +406,8 @@
     pulseReadout: document.querySelector(".pulse-readout"),
     pulseStatus: document.querySelector("#pulseStatus"),
     rhythmHud: document.querySelector("#rhythmHud"),
+    heatMapCanvas: document.querySelector("#heatMapCanvas"),
+    heatMapCoverage: document.querySelector("#heatMapCoverage"),
     rhythmSpeed: document.querySelector("#rhythmSpeed"),
     rhythmProgressTrack: document.querySelector("#rhythmProgressTrack"),
     rhythmBeat: document.querySelector("#rhythmBeat"),
@@ -366,6 +444,7 @@
     resultPrimary: document.querySelector("#resultPrimary"),
     levelList: document.querySelector("#levelList")
   };
+  const heatMapContext = elements.heatMapCanvas.getContext("2d");
 
   const state = {
     screen: GAME_STATES.MAIN_MENU,
@@ -386,7 +465,8 @@
     emp: { active: false, nextAt: 0, remaining: 0, lastSwitch: null },
     keys: new Set(),
     pointer: { x: 0, y: 0, clientX: 0, clientY: 0, inside: false },
-    dimensions: { width: 0, height: 0, dpr: 1 }
+    dimensions: { width: 0, height: 0, dpr: 1 },
+    heatMapDimensions: { width: 0, height: 0, dpr: 1 }
   };
 
   const heatMapManager = new HeatMapManager();
@@ -708,6 +788,7 @@
     createLevelSystems(level);
     heatMapManager.reset(state.sources);
     setScreen(GAME_STATES.PLAYING);
+    resizeHeatMapCanvas();
     renderLevelList();
     updateHud();
   }
@@ -800,6 +881,10 @@
     elements.rhythmBestCombo.textContent = `BEST ${String(rhythmManager.bestCombo).padStart(2, "0")}`;
     elements.rhythmStats.classList.toggle("is-combo", rhythmManager.comboFlashRemaining > 0);
     elements.rhythmHud.classList.toggle("is-beat", state.beatFlash > 0);
+    elements.heatMapCoverage.textContent = `${heatMapManager.getCoverage()}% SURVEYED`;
+    const map = state.heatMapDimensions;
+    heatMapManager.draw(heatMapContext, map.width, map.height, state.sensor,
+      state.dimensions.width, state.dimensions.height);
     elements.controlMove.classList.toggle("is-active", state.keys.has("w") || state.keys.has("a")
       || state.keys.has("s") || state.keys.has("d") || state.keys.has("ArrowUp")
       || state.keys.has("ArrowLeft") || state.keys.has("ArrowDown") || state.keys.has("ArrowRight"));
@@ -963,10 +1048,21 @@
     canvas.height = Math.round(rect.height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     state.sensor.resize(rect.width, rect.height);
+    resizeHeatMapCanvas();
     if (state.pointer.inside) {
       state.pointer.x = state.pointer.clientX - rect.left;
       state.pointer.y = state.pointer.clientY - rect.top;
     }
+  }
+
+  function resizeHeatMapCanvas() {
+    const rect = elements.heatMapCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    elements.heatMapCanvas.width = Math.round(rect.width * dpr);
+    elements.heatMapCanvas.height = Math.round(rect.height * dpr);
+    heatMapContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+    state.heatMapDimensions = { width: rect.width, height: rect.height, dpr };
   }
 
   function drawBackground(width, height, time) {
