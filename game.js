@@ -25,11 +25,11 @@
     { intervalsMs: [1250, 950, 1500, 1100, 850, 1700], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 }
   ];
   const LEVELS = [
-    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false },
-    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false },
-    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false },
-    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true },
-    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true }
+    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, max: 100 } },
+    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, max: 100 } },
+    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, max: 100 } },
+    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, max: 100 } },
+    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, max: 100 } }
   ];
   const ENVIRONMENT_THEMES = [
     { layout: "clean", background: ["#0b202b", "#071018"], glow: "rgba(59, 182, 183, .18)", accent: "#62f4e3", secondary: "#389fff", warm: "#ff9a57", warning: "#ff765e", particles: "#76f8e9" },
@@ -56,8 +56,30 @@
       this.angle = -.3;
       this.active = false;
       this.temperature = 22;
+      this.continuousUseTime = 0;
       this.gain = false;
       this.aimMode = "mouse";
+    }
+
+    configureTemperature(config) {
+      this.temperatureConfig = config;
+      this.temperature = config.ambient;
+      this.continuousUseTime = 0;
+    }
+
+    updateTemperature(dt, active, nearAnode, coolingSwitchActive) {
+      const config = this.temperatureConfig;
+      if (active) {
+        this.continuousUseTime += dt;
+        const ramp = Math.min(1, this.continuousUseTime / config.rampSeconds);
+        const heatRate = config.heatRate + config.sustainedHeatBonus * ramp
+          + (nearAnode ? config.anodeHeatRate : 0)
+          - (coolingSwitchActive ? config.activeCoolingRate : 0);
+        this.temperature = Math.min(config.max, this.temperature + heatRate * dt);
+      } else {
+        this.continuousUseTime = 0;
+        this.temperature = Math.max(config.ambient, this.temperature - config.coolRate * dt);
+      }
     }
 
     resize(width, height) {
@@ -836,6 +858,7 @@
     state.remaining = level.duration;
     state.elapsed = 0;
     state.sensor.reset(0.28, 0.57);
+    state.sensor.configureTemperature(level.temperature);
     state.pointer.inside = false;
     rhythmManager.start(RHYTHM_CONFIGS[index]);
     inputManager.clearHeld();
@@ -1087,9 +1110,8 @@
     const sensor = state.sensor;
     sensor.update(dt, state.keys, state.pointer, state.dimensions.width, state.dimensions.height);
     state.sources.forEach((source) => source.update(dt));
+    let nearAnode = false;
     if (sensor.active && !state.emp.active) {
-      sensor.temperature += 13 * dt;
-      if (state.switches[0] && state.switches[0].active) sensor.temperature -= 8 * dt;
       for (const anode of state.anodes) {
         const dx = anode.x * state.dimensions.width - sensor.x * state.dimensions.width;
         const dy = anode.y * state.dimensions.height - sensor.y * state.dimensions.height;
@@ -1097,13 +1119,12 @@
         const nearRay = Math.abs(angleDifference(angle, sensor.angle)) < 0.07;
         if (nearRay && Math.hypot(dx, dy) < Math.min(state.dimensions.width, state.dimensions.height) * 0.58) {
           anode.temperature = Math.min(1, anode.temperature + dt * 0.1);
-          sensor.temperature += 5 * dt;
+          nearAnode = true;
         }
       }
-    } else {
-      sensor.temperature -= 8 * dt;
     }
-    sensor.temperature = Math.max(22, sensor.temperature);
+    sensor.updateTemperature(dt, sensor.active && !state.emp.active, nearAnode,
+      Boolean(state.switches[0] && state.switches[0].active));
 
     if (sensor.temperature >= 100) {
       endGame("Sensor temperature exceeded the safe limit.");
