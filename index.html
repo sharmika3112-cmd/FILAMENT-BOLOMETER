@@ -42,6 +42,33 @@
         <span id="pulseStatus">STANDBY</span>
       </div>
 
+      <section id="rhythmHud" class="rhythm-hud" aria-label="Rhythm timing" hidden>
+        <div class="rhythm-heading">
+          <span>RHYTHM LINK</span>
+          <strong id="rhythmSpeed">33 BPM</strong>
+        </div>
+        <div id="rhythmProgressTrack" class="rhythm-meter" role="progressbar" aria-label="Progress to next pulse" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span class="rhythm-meter-fill"></span>
+          <span class="rhythm-target-marker" aria-hidden="true"></span>
+          <span class="rhythm-pulse-indicator" aria-hidden="true"></span>
+        </div>
+        <div class="rhythm-readouts">
+          <span id="rhythmBeat">BEAT 000</span>
+          <span id="rhythmHits">HITS 00</span>
+          <span id="rhythmMisses">MISSES 00</span>
+          <span id="rhythmAccuracy">ACC 0%</span>
+        </div>
+        <div class="rhythm-feedback-row">
+          <strong id="rhythmFeedback" aria-live="polite" aria-atomic="true">WAIT FOR THE SIGNAL</strong>
+          <span id="rhythmMultiplier">x1.00</span>
+        </div>
+        <div id="rhythmStats" class="rhythm-stats">
+          <span id="rhythmScore">RHYTHM 000000</span>
+          <span id="rhythmCombo" class="rhythm-combo">COMBO 00</span>
+          <span id="rhythmBestCombo">BEST 00</span>
+        </div>
+      </section>
+
       <div id="controlsGuide" class="controls-guide" role="group" aria-label="Gameplay controls" hidden>
         <span id="controlMove">WASD / ARROWS · MOVE</span>
         <span id="controlAim">MOUSE · AIM</span>
@@ -87,7 +114,7 @@
           </details>
           <details class="instruction-card">
             <summary><span>03</span> Follow rhythm pulses</summary>
-            <p>The chamber sends regular rhythm pulses. Keep the beam aimed at a heat signature as pulses arrive to build a reading.</p>
+            <p>The chamber sends timed pulses. Press SPACE or click briefly near each pulse: PERFECT is within 100 ms and GOOD is within 250 ms. Hits build combo and rhythm score; a missed beat resets combo. Keep the beam aimed at a heat signature as pulses arrive to build a reading.</p>
           </details>
           <details class="instruction-card">
             <summary><span>04</span> Detect hidden heat</summary>

@@ -166,7 +166,107 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .pulse-bars i:nth-child(2), .pulse-bars i:nth-child(4) { height: 9px; }
 .pulse-bars i:nth-child(3) { height: 15px; }
 .pulse-readout.beat .pulse-bars i { opacity: 1; animation: beat .3s ease-out; box-shadow: 0 0 7px var(--cyan); }
+.pulse-readout.is-paused .pulse-bars i { animation-play-state: paused !important; }
 #pulseStatus { min-width: 47px; color: var(--cyan); }
+.rhythm-hud {
+  position: absolute;
+  z-index: 2;
+  top: 105px;
+  left: 25px;
+  width: min(300px, calc(100% - 50px));
+  padding: 11px 13px 10px;
+  border: 1px solid rgba(98, 244, 227, .26);
+  background: rgba(4, 13, 19, .84);
+  box-shadow: 0 0 22px rgba(48, 204, 199, .08), inset 0 0 16px rgba(98, 244, 227, .025);
+  backdrop-filter: blur(10px);
+  font-family: "DM Mono", monospace;
+}
+.rhythm-heading, .rhythm-readouts, .rhythm-feedback-row, .rhythm-stats {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rhythm-heading { color: #81999e; font-size: 8px; letter-spacing: .14em; }
+.rhythm-heading strong { color: var(--cyan); font-size: 9px; font-weight: 500; }
+.rhythm-meter {
+  position: relative;
+  height: 16px;
+  margin: 11px 2px 9px;
+  border: 1px solid rgba(126, 179, 183, .28);
+  background: linear-gradient(90deg, rgba(98, 244, 227, .025), rgba(98, 244, 227, .1));
+}
+.rhythm-meter-fill {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: calc(var(--pulse-position, 94%) - 50%);
+  height: 2px;
+  background: linear-gradient(90deg, rgba(98, 244, 227, .22), var(--orange));
+  box-shadow: 0 0 7px rgba(255, 154, 87, .65);
+}
+.rhythm-target-marker {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border: 1px solid #d5fff9;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 9px var(--cyan);
+  transform: translate(-50%, -50%);
+}
+.rhythm-target-marker::before, .rhythm-target-marker::after {
+  position: absolute;
+  inset: -5px;
+  border: 1px solid rgba(98, 244, 227, .72);
+  border-radius: 50%;
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+}
+.rhythm-target-marker::after { inset: -2px; border-color: rgba(255, 154, 87, .8); }
+.rhythm-pulse-indicator {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: var(--pulse-position, 94%);
+  width: 6px;
+  height: 6px;
+  border: 1px solid #ffe0c4;
+  border-radius: 50%;
+  background: var(--orange);
+  box-shadow: 0 0 9px var(--orange);
+  transform: translate(-50%, -50%);
+  transition: left .07s linear;
+}
+.rhythm-readouts { color: #81979b; font-size: 7px; letter-spacing: .035em; }
+.rhythm-readouts span:first-child { color: #d3e6e5; }
+.rhythm-feedback-row { min-height: 23px; margin-top: 5px; }
+.rhythm-feedback-row strong { color: #9eb4b6; font-size: 8px; font-weight: 500; letter-spacing: .06em; }
+#rhythmFeedback.is-perfect { color: var(--cyan); text-shadow: 0 0 9px rgba(98, 244, 227, .45); }
+#rhythmFeedback.is-good { color: #ffc08c; text-shadow: 0 0 8px rgba(255, 154, 87, .28); }
+#rhythmFeedback.is-miss { color: #ff8175; text-shadow: 0 0 8px rgba(255, 90, 78, .32); }
+#rhythmMultiplier { color: var(--orange); font-size: 8px; }
+.rhythm-stats { padding-top: 7px; border-top: 1px solid rgba(123, 169, 176, .15); color: #81979b; font-size: 7px; letter-spacing: .025em; }
+#rhythmScore { color: var(--cyan); }
+.rhythm-combo { color: #b7c9c9; }
+.rhythm-stats.is-combo .rhythm-combo { animation: combo-pop .32s ease-out; }
+.rhythm-hud.is-beat .rhythm-target-marker::before { animation: rhythm-wave .55s ease-out; }
+.rhythm-hud.is-beat .rhythm-target-marker::after { animation: rhythm-wave .55s .08s ease-out; }
+.rhythm-hud.is-paused * { animation-play-state: paused !important; }
+.rhythm-hud.is-paused .rhythm-target-marker::before,
+.rhythm-hud.is-paused .rhythm-target-marker::after { animation-play-state: paused !important; }
+@keyframes rhythm-wave {
+  0% { opacity: .8; transform: scale(.55); }
+  100% { opacity: 0; transform: scale(2.2); }
+}
+@keyframes combo-pop {
+  0% { color: #fff; transform: scale(1.16); text-shadow: 0 0 12px var(--cyan); }
+  100% { color: #b7c9c9; transform: scale(1); text-shadow: none; }
+}
 .game-frame.is-playing #gameCanvas { cursor: none; touch-action: none; }
 .controls-guide {
   position: absolute;
@@ -445,6 +545,9 @@ h2 { font-size: clamp(40px, 5vw, 58px); }
   .level-option { padding: 9px 10px; }
   .pulse-readout { right: 15px; bottom: 53px; gap: 7px; font-size: 7px; }
   .pulse-label { display: none; }
+  .rhythm-hud { top: 154px; left: 12px; width: min(260px, 60%); padding: 9px 10px 8px; }
+  .rhythm-readouts { gap: 5px; font-size: 6px; }
+  .rhythm-stats { gap: 5px; font-size: 6px; }
   .controls-guide { bottom: 48px; left: 12px; max-width: 66%; gap: 4px; }
   .controls-guide span { padding: 4px 5px; font-size: 6px; }
   .touch-activate-button { bottom: 108px; }
@@ -466,6 +569,10 @@ h2 { font-size: clamp(40px, 5vw, 58px); }
   .hud-card { min-width: 50px; }
   .hud-score { display: none; }
   .temperature-card { min-width: 74px; }
+  .rhythm-hud { width: min(260px, 60%); }
+  .rhythm-readouts { gap: 4px; font-size: 5.5px; }
+  .rhythm-feedback-row strong { font-size: 7px; }
+  .rhythm-stats { justify-content: flex-start; flex-wrap: wrap; column-gap: 8px; font-size: 5.5px; }
   .temperature-heading { align-items: flex-start; flex-direction: column; gap: 3px; }
   .screen-panel { padding: 18px; }
   .level-panel { padding: 16px; }

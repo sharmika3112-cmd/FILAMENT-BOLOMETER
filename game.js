@@ -16,12 +16,19 @@
   const STORAGE_KEY = "vacuumPulseProgress";
   const SETTINGS_STORAGE_KEY = "vacuumPulseSettings";
   const DEFAULT_SETTINGS = { musicEnabled: true, effectsEnabled: true, masterVolume: 70 };
+  const RHYTHM_CONFIGS = [
+    { intervalsMs: [1800], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 },
+    { intervalsMs: [1650], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 },
+    { intervalsMs: [1500], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 },
+    { intervalsMs: [1400, 1750, 1250, 1600], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 },
+    { intervalsMs: [1250, 950, 1500, 1100, 850, 1700], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 }
+  ];
   const LEVELS = [
-    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, pulseMs: 1800, targetCount: 1, anodeCount: 1, empEnabled: false },
-    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, pulseMs: 1650, targetCount: 2, anodeCount: 1, empEnabled: false },
-    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, pulseMs: 1500, targetCount: 2, anodeCount: 2, empEnabled: false },
-    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, pulseMs: 1400, targetCount: 3, anodeCount: 2, empEnabled: true },
-    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, pulseMs: 1250, targetCount: 4, anodeCount: 3, empEnabled: true }
+    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false },
+    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false },
+    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false },
+    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true },
+    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true }
   ];
   const ENVIRONMENT_THEMES = [
     { layout: "clean", background: ["#0b202b", "#071018"], glow: "rgba(59, 182, 183, .18)", accent: "#62f4e3", secondary: "#389fff", warm: "#ff9a57", warning: "#ff765e", particles: "#76f8e9" },
@@ -94,6 +101,131 @@
     }
   }
 
+  class RhythmManager {
+    constructor(onPulse) {
+      this.onPulse = onPulse;
+      this.start(RHYTHM_CONFIGS[0]);
+    }
+
+    start(config) {
+      this.config = config;
+      this.elapsed = 0;
+      this.beatCount = 0;
+      this.patternIndex = 0;
+      this.nextBeatAt = 0;
+      this.beatTimes = [];
+      this.judgedBeats = new Set();
+      this.missedBeatNumbers = new Set();
+      this.successfulActivations = 0;
+      this.missedBeats = 0;
+      this.combo = 0;
+      this.bestCombo = 0;
+      this.multiplier = 1;
+      this.score = 0;
+      this.lastResult = "";
+      this.lastOffsetMs = null;
+      this.lastPoints = 0;
+      this.feedbackRemaining = 0;
+      this.comboFlashRemaining = 0;
+    }
+
+    update(dt) {
+      this.elapsed += dt;
+      this.feedbackRemaining = Math.max(0, this.feedbackRemaining - dt);
+      this.comboFlashRemaining = Math.max(0, this.comboFlashRemaining - dt);
+      if (this.feedbackRemaining === 0) this.lastResult = "";
+
+      while (this.elapsed >= this.nextBeatAt) {
+        const beat = { number: this.beatCount + 1, time: this.nextBeatAt };
+        this.beatTimes.push(beat);
+        this.beatCount = beat.number;
+        this.onPulse(beat.number);
+        const intervals = this.config.intervalsMs;
+        this.nextBeatAt = beat.time + intervals[this.patternIndex % intervals.length] / 1000;
+        this.patternIndex += 1;
+      }
+
+      this.beatTimes.forEach((beat) => {
+        const lateByMs = (this.elapsed - beat.time) * 1000;
+        if (lateByMs > this.config.goodWindowMs && !this.judgedBeats.has(beat.number)) {
+          this.registerMiss(beat, null);
+        }
+      });
+    }
+
+    recordActivation() {
+      const beat = this.findNearestBeat();
+      const offsetMs = (this.elapsed - beat.time) * 1000;
+      const distanceMs = Math.abs(offsetMs);
+      if (this.judgedBeats.has(beat.number) || distanceMs > this.config.goodWindowMs) {
+        return this.registerMiss(beat, offsetMs);
+      }
+
+      const result = distanceMs <= this.config.perfectWindowMs ? "PERFECT" : "GOOD";
+      this.judgedBeats.add(beat.number);
+      this.successfulActivations += 1;
+      this.combo += 1;
+      this.bestCombo = Math.max(this.bestCombo, this.combo);
+      this.multiplier = Math.min(this.config.maxMultiplier,
+        1 + Math.floor(this.combo / 5) * 0.25);
+      const basePoints = result === "PERFECT" ? 100 : 50;
+      this.lastPoints = Math.round(basePoints * this.multiplier);
+      this.score += this.lastPoints;
+      this.lastResult = result;
+      this.lastOffsetMs = Math.round(offsetMs);
+      this.feedbackRemaining = 1;
+      this.comboFlashRemaining = 0.32;
+      return { result, points: this.lastPoints, offsetMs: this.lastOffsetMs };
+    }
+
+    findNearestBeat() {
+      let nearest = { number: this.beatCount + 1, time: this.nextBeatAt };
+      let nearestDistance = Math.abs(this.elapsed - nearest.time);
+      this.beatTimes.forEach((beat) => {
+        const distance = Math.abs(this.elapsed - beat.time);
+        if (distance < nearestDistance) {
+          nearest = beat;
+          nearestDistance = distance;
+        }
+      });
+      return nearest;
+    }
+
+    registerMiss(beat, offsetMs) {
+      this.judgedBeats.add(beat.number);
+      if (!this.missedBeatNumbers.has(beat.number)) {
+        this.missedBeatNumbers.add(beat.number);
+        this.missedBeats += 1;
+      }
+      this.combo = 0;
+      this.multiplier = 1;
+      this.lastResult = "MISS";
+      this.lastOffsetMs = offsetMs === null ? null : Math.round(offsetMs);
+      this.lastPoints = 0;
+      this.feedbackRemaining = 1;
+      this.comboFlashRemaining = 0;
+      return { result: "MISS", points: 0, offsetMs: this.lastOffsetMs };
+    }
+
+    getProgress() {
+      if (!this.beatTimes.length) return 1;
+      const previousBeat = this.beatTimes[this.beatTimes.length - 1].time;
+      const interval = this.nextBeatAt - previousBeat;
+      return Math.max(0, Math.min(1, (this.elapsed - previousBeat) / interval));
+    }
+
+    getBeatsPerMinute() {
+      const intervals = this.config.intervalsMs;
+      const averageInterval = intervals.reduce((total, interval) => total + interval, 0) / intervals.length;
+      return Math.round(60000 / averageInterval);
+    }
+
+    getAccuracy() {
+      const attempts = this.successfulActivations + this.missedBeats;
+      return attempts ? Math.round(this.successfulActivations / attempts * 100) : 0;
+    }
+  }
+
   const canvas = document.querySelector("#gameCanvas");
   const ctx = canvas.getContext("2d");
   const settings = loadSettings();
@@ -111,6 +243,19 @@
     temperatureFill: document.querySelector("#temperatureFill"),
     pulseReadout: document.querySelector(".pulse-readout"),
     pulseStatus: document.querySelector("#pulseStatus"),
+    rhythmHud: document.querySelector("#rhythmHud"),
+    rhythmSpeed: document.querySelector("#rhythmSpeed"),
+    rhythmProgressTrack: document.querySelector("#rhythmProgressTrack"),
+    rhythmBeat: document.querySelector("#rhythmBeat"),
+    rhythmHits: document.querySelector("#rhythmHits"),
+    rhythmMisses: document.querySelector("#rhythmMisses"),
+    rhythmAccuracy: document.querySelector("#rhythmAccuracy"),
+    rhythmFeedback: document.querySelector("#rhythmFeedback"),
+    rhythmMultiplier: document.querySelector("#rhythmMultiplier"),
+    rhythmStats: document.querySelector("#rhythmStats"),
+    rhythmScore: document.querySelector("#rhythmScore"),
+    rhythmCombo: document.querySelector("#rhythmCombo"),
+    rhythmBestCombo: document.querySelector("#rhythmBestCombo"),
     controlsGuide: document.querySelector("#controlsGuide"),
     touchActivateButton: document.querySelector("#touchActivateButton"),
     controlMove: document.querySelector("#controlMove"),
@@ -144,7 +289,6 @@
     elapsed: 0,
     lastFrame: 0,
     beatFlash: 0,
-    pulseCount: 0,
     sensor: new Sensor(0, 0),
     sources: [],
     mappedSources: 0,
@@ -155,6 +299,10 @@
     pointer: { x: 0, y: 0, clientX: 0, clientY: 0, inside: false },
     dimensions: { width: 0, height: 0, dpr: 1 }
   };
+
+  const rhythmManager = new RhythmManager(() => {
+    pulseScan();
+  });
 
   class InputManager {
     constructor() {
@@ -228,6 +376,7 @@
       else this.activationSources.delete(source);
       state.sensor.active = this.activationSources.size > 0 && state.screen === GAME_STATES.PLAYING;
       elements.touchActivateButton.setAttribute("aria-pressed", String(state.sensor.active));
+      if (!wasActive && state.sensor.active) rhythmManager.recordActivation();
       if (wasActive !== state.sensor.active) updateHud();
     }
 
@@ -406,6 +555,9 @@
     elements.gameFrame.classList.toggle("is-playing", next === GAME_STATES.PLAYING);
     elements.controlsGuide.hidden = next !== GAME_STATES.PLAYING;
     elements.touchActivateButton.hidden = next !== GAME_STATES.PLAYING;
+    elements.rhythmHud.hidden = next !== GAME_STATES.PLAYING && next !== GAME_STATES.PAUSED;
+    elements.rhythmHud.classList.toggle("is-paused", next === GAME_STATES.PAUSED);
+    elements.pulseReadout.classList.toggle("is-paused", next === GAME_STATES.PAUSED);
     elements.touchActivateButton.setAttribute("aria-pressed", String(state.sensor.active));
     elements.mainMenu.hidden = next !== GAME_STATES.MAIN_MENU;
     elements.levelSelect.hidden = next !== GAME_STATES.LEVEL_SELECT;
@@ -443,7 +595,6 @@
       { id: "GAIN", x: 0.88, y: 0.81, locked: false, active: false }
     ];
     state.mappedSources = 0;
-    state.pulseCount = 0;
     state.beatFlash = 0;
     state.emp = { active: false, nextAt: level.empEnabled ? 12 : Infinity, remaining: 0, lastSwitch: null };
   }
@@ -458,6 +609,7 @@
     state.elapsed = 0;
     state.sensor.reset(0.28, 0.57);
     state.pointer.inside = false;
+    rhythmManager.start(RHYTHM_CONFIGS[index]);
     inputManager.clearHeld();
     createLevelSystems(level);
     setScreen(GAME_STATES.PLAYING);
@@ -506,7 +658,7 @@
     const level = LEVELS[state.levelIndex];
     elements.hudLevel.textContent = `0${level.id} / 05`;
     elements.hudTitle.textContent = level.title;
-    elements.hudScore.textContent = String(state.score).padStart(6, "0");
+    elements.hudScore.textContent = String(state.score + rhythmManager.score).padStart(6, "0");
     const seconds = Math.max(0, Math.ceil(state.remaining));
     elements.hudTimer.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
     const angle = Math.round(((state.sensor.angle * 180 / Math.PI) % 360 + 360) % 360);
@@ -523,6 +675,29 @@
     elements.pulseReadout.classList.toggle("beat", state.beatFlash > 0);
     elements.pulseStatus.textContent = state.emp.active ? "EMP LOCK"
       : state.sensor.active ? "SCANNING" : "READY";
+    const rhythmProgress = rhythmManager.getProgress();
+    elements.rhythmSpeed.textContent = `${rhythmManager.getBeatsPerMinute()} BPM`;
+    elements.rhythmProgressTrack.style.setProperty("--pulse-position", `${94 - rhythmProgress * 44}%`);
+    elements.rhythmProgressTrack.setAttribute("aria-valuenow", String(Math.round(rhythmProgress * 100)));
+    elements.rhythmBeat.textContent = `BEAT ${String(rhythmManager.beatCount).padStart(3, "0")}`;
+    elements.rhythmHits.textContent = `HITS ${String(rhythmManager.successfulActivations).padStart(2, "0")}`;
+    elements.rhythmMisses.textContent = `MISSES ${String(rhythmManager.missedBeats).padStart(2, "0")}`;
+    elements.rhythmAccuracy.textContent = `ACC ${rhythmManager.getAccuracy()}%`;
+    const feedback = rhythmManager.lastResult
+      ? rhythmManager.lastResult === "MISS" && rhythmManager.lastOffsetMs === null
+        ? "MISS · NO HIT · +0"
+        : `${rhythmManager.lastResult} · ${rhythmManager.lastPoints > 0 ? `+${rhythmManager.lastPoints} PTS · ` : ""}${rhythmManager.lastOffsetMs > 0 ? "+" : ""}${rhythmManager.lastOffsetMs}MS`
+      : "WAIT FOR THE SIGNAL";
+    elements.rhythmFeedback.textContent = feedback;
+    elements.rhythmFeedback.classList.toggle("is-perfect", rhythmManager.lastResult === "PERFECT");
+    elements.rhythmFeedback.classList.toggle("is-good", rhythmManager.lastResult === "GOOD");
+    elements.rhythmFeedback.classList.toggle("is-miss", rhythmManager.lastResult === "MISS");
+    elements.rhythmMultiplier.textContent = `x${rhythmManager.multiplier.toFixed(2)}`;
+    elements.rhythmScore.textContent = `RHYTHM ${String(rhythmManager.score).padStart(6, "0")}`;
+    elements.rhythmCombo.textContent = `COMBO ${String(rhythmManager.combo).padStart(2, "0")}`;
+    elements.rhythmBestCombo.textContent = `BEST ${String(rhythmManager.bestCombo).padStart(2, "0")}`;
+    elements.rhythmStats.classList.toggle("is-combo", rhythmManager.comboFlashRemaining > 0);
+    elements.rhythmHud.classList.toggle("is-beat", state.beatFlash > 0);
     elements.controlMove.classList.toggle("is-active", state.keys.has("w") || state.keys.has("a")
       || state.keys.has("s") || state.keys.has("d") || state.keys.has("ArrowUp")
       || state.keys.has("ArrowLeft") || state.keys.has("ArrowDown") || state.keys.has("ArrowRight"));
@@ -539,7 +714,7 @@
     setScreen(GAME_STATES.LEVEL_COMPLETED);
     elements.resultEyebrow.innerHTML = '<span class="eyebrow-line"></span> CHAMBER REPORT';
     elements.resultTitle.innerHTML = "SPECTRUM<br><span>MAPPED</span>";
-    elements.resultCopy.textContent = `${completedLevel.title} complete. Progress saved; additional chambers are coming soon.`;
+    elements.resultCopy.textContent = `${completedLevel.title} complete. Total score ${String(state.score + rhythmManager.score).padStart(6, "0")}; rhythm ${String(rhythmManager.score).padStart(6, "0")}; best combo ${rhythmManager.bestCombo}. Progress saved; additional chambers are coming soon.`;
     elements.resultPrimary.textContent = "RETURN TO ARCHIVE";
     elements.resultPrimary.onclick = () => {
       renderLevelList();
@@ -552,7 +727,7 @@
     setScreen(GAME_STATES.GAME_OVER);
     elements.resultEyebrow.innerHTML = '<span class="eyebrow-line"></span> SIGNAL LOST';
     elements.resultTitle.innerHTML = "SCAN<br><span>ABORTED</span>";
-    elements.resultCopy.textContent = `${reason} Your current spectrum score was ${String(state.score).padStart(6, "0")}.`;
+    elements.resultCopy.textContent = `${reason} Your current spectrum score was ${String(state.score + rhythmManager.score).padStart(6, "0")}.`;
     elements.resultPrimary.innerHTML = 'RETRY CHAMBER <span>↗</span>';
     elements.resultPrimary.onclick = () => startLevel(state.levelIndex);
   }
@@ -577,8 +752,7 @@
   }
 
   function pulseScan() {
-    state.pulseCount += 1;
-    state.beatFlash = 0.32;
+    state.beatFlash = 0.55;
     if (!state.sensor.active || state.emp.active) return;
     const width = state.dimensions.width;
     const height = state.dimensions.height;
@@ -611,8 +785,8 @@
     state.elapsed += dt;
     state.remaining -= dt;
     state.beatFlash = Math.max(0, state.beatFlash - dt);
-    const beatInterval = level.pulseMs / 1000;
-    if (state.elapsed >= state.pulseCount * beatInterval) pulseScan();
+    rhythmManager.update(dt);
+    if (state.screen !== GAME_STATES.PLAYING) return;
 
     if (level.empEnabled && state.elapsed >= state.emp.nextAt) {
       state.emp.active = true;
