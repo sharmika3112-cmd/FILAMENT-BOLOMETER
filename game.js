@@ -25,11 +25,11 @@
     { intervalsMs: [1250, 950, 1500, 1100, 850, 1700], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 }
   ];
   const LEVELS = [
-    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, recoveryBoost: 16, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2, max: 100 } },
-    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, recoveryBoost: 15, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2.2, max: 100 } },
-    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 88, recovery: 56, lockoutSeconds: 2.5, max: 100 } },
-    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 86, recovery: 55, lockoutSeconds: 2.8, max: 100 } },
-    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, recoveryBoost: 12, warning: 60, critical: 84, recovery: 54, lockoutSeconds: 3, max: 100 } }
+    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, recoveryBoost: 16, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2, max: 100 }, anodeConfig: { heatRate: .2, coolRate: .08, warning: .65 } },
+    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, recoveryBoost: 15, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2.2, max: 100 }, anodeConfig: { heatRate: .22, coolRate: .07, warning: .64 } },
+    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 88, recovery: 56, lockoutSeconds: 2.5, max: 100 }, anodeConfig: { heatRate: .25, coolRate: .05, warning: .6 } },
+    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 86, recovery: 55, lockoutSeconds: 2.8, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .05, warning: .58 } },
+    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, recoveryBoost: 12, warning: 60, critical: 84, recovery: 54, lockoutSeconds: 3, max: 100 }, anodeConfig: { heatRate: .28, coolRate: .04, warning: .55 } }
   ];
   const ENVIRONMENT_THEMES = [
     { layout: "clean", background: ["#0b202b", "#071018"], glow: "rgba(59, 182, 183, .18)", accent: "#62f4e3", secondary: "#389fff", warm: "#ff9a57", warning: "#ff765e", particles: "#76f8e9" },
@@ -295,6 +295,53 @@
       context.strokeStyle = "rgba(117, 184, 191, .45)";
       context.lineWidth = 1;
       context.strokeRect(padding, padding, mapWidth, mapHeight);
+    }
+  }
+
+  class GlassAnode {
+    constructor({ x, y, radius, heatRate, coolRate, warningThreshold }) {
+      this.x = x;
+      this.y = y;
+      this.radius = radius;
+      this.heatRate = heatRate;
+      this.coolRate = coolRate;
+      this.warningThreshold = warningThreshold;
+      this.temperature = 0;
+      this.warning = false;
+      this.animationTime = 0;
+    }
+
+    update(dt, sensor, width, height, active) {
+      const exposed = active
+        && isPointInSensorBeam(this.x, this.y, sensor, width, height, 0.07);
+      this.temperature = exposed
+        ? Math.min(1, this.temperature + this.heatRate * dt)
+        : Math.max(0, this.temperature - this.coolRate * dt);
+      this.warning = this.temperature >= this.warningThreshold;
+      this.animationTime += dt;
+      return exposed;
+    }
+
+    draw(width, height, time, theme) {
+      const x = this.x * width;
+      const y = this.y * height;
+      drawGlassAnode(x, y, this.radius * 2.7, this.radius * 3.1,
+        this.temperature, time + this.animationTime, theme, this.warningThreshold);
+      if (this.warning) {
+        ctx.save();
+        ctx.globalAlpha = .5 + (Math.sin(time * 7) + 1) * .2;
+        ctx.strokeStyle = theme.warning;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 4]);
+        ctx.beginPath();
+        ctx.arc(x, y, this.radius * 1.65, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      ctx.fillStyle = this.warning ? theme.warning : theme.warm;
+      ctx.font = "7px monospace";
+      ctx.fillText(this.warning ? "ANODE HOT" : "ANODE", x - 20, y + this.radius + 12);
     }
   }
 
@@ -857,11 +904,13 @@
       intensity: 0.72 + index * 0.05,
       requiredProgress: 3
     }));
-    state.anodes = Array.from({ length: level.anodeCount }, (_, index) => ({
+    state.anodes = Array.from({ length: level.anodeCount }, (_, index) => new GlassAnode({
       x: 0.46 + index * 0.17,
       y: index % 2 === 0 ? 0.23 : 0.75,
       radius: 21 + (index % 2) * 3,
-      temperature: 0
+      heatRate: level.anodeConfig.heatRate,
+      coolRate: level.anodeConfig.coolRate,
+      warningThreshold: level.anodeConfig.warning
     }));
     state.switches = [
       { id: "COOLING", x: 0.12, y: 0.81, locked: false, active: false },
@@ -1154,16 +1203,10 @@
     state.sources.forEach((source) => source.update(dt));
     let nearAnode = false;
     const wasOverheated = sensor.overheated;
-    if (sensor.active && !state.emp.active) {
-      for (const anode of state.anodes) {
-        const dx = anode.x * state.dimensions.width - sensor.x * state.dimensions.width;
-        const dy = anode.y * state.dimensions.height - sensor.y * state.dimensions.height;
-        const angle = Math.atan2(dy, dx);
-        const nearRay = Math.abs(angleDifference(angle, sensor.angle)) < 0.07;
-        if (nearRay && Math.hypot(dx, dy) < Math.min(state.dimensions.width, state.dimensions.height) * 0.58) {
-          anode.temperature = Math.min(1, anode.temperature + dt * 0.1);
-          nearAnode = true;
-        }
+    for (const anode of state.anodes) {
+      if (anode.update(dt, sensor, state.dimensions.width, state.dimensions.height,
+        sensor.active && !state.emp.active)) {
+        nearAnode = true;
       }
     }
     sensor.updateTemperature(dt, sensor.active && !state.emp.active, nearAnode,
@@ -1534,10 +1577,10 @@
     ctx.restore();
   }
 
-  function drawGlassAnode(x, y, width, height, temperature, time, theme) {
+  function drawGlassAnode(x, y, width, height, temperature, time, theme, warningThreshold = .75) {
     const heat = Math.max(0, Math.min(1, temperature));
-    const warning = heat >= .75;
-    const warm = heat >= .35;
+    const warning = heat >= warningThreshold;
+    const warm = heat >= warningThreshold * .55;
     const color = warning ? theme.warning : warm ? theme.warm : theme.secondary;
     const alpha = .16 + heat * .22 + (Math.sin(time * 3.2) + 1) * .035;
     ctx.save();
@@ -1620,14 +1663,7 @@
     ctx.strokeStyle = pulse ? theme.accent : "rgba(98, 244, 227, .1)";
     ctx.strokeRect(roomInset, height * .16, width - roomInset * 2, height * .64);
 
-    state.anodes.forEach((anode) => {
-      const x = anode.x * width;
-      const y = anode.y * height;
-      drawGlassAnode(x, y, anode.radius * 2.7, anode.radius * 3.1, anode.temperature, time, theme);
-      ctx.fillStyle = anode.temperature >= .75 ? theme.warning : theme.warm;
-      ctx.font = "7px monospace";
-      ctx.fillText("ANODE", x - 14, y + anode.radius + 12);
-    });
+    state.anodes.forEach((anode) => anode.draw(width, height, time, theme));
 
     state.sources.forEach((source) => {
       const x = source.x * width;
