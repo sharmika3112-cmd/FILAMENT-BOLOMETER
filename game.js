@@ -24,13 +24,13 @@
     { intervalsMs: [1400, 1750, 1250, 1600], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 },
     { intervalsMs: [1250, 950, 1500, 1100, 850, 1700], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 }
   ];
-  const PLAYABLE_LEVEL_IDS = new Set([1, 2]);
+  const PLAYABLE_LEVEL_IDS = new Set([1, 2, 3, 4, 5]);
   const LEVELS = [
     { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", objective: "MAP THE HIDDEN HEAT SOURCE", duration: 90, targetCount: 1, anodeCount: 1, sourceConfig: { positions: [{ x: .72, y: .38 }], intensities: [.72], requiredProgress: 3 }, scoreConfig: { scanPoints: 100, mappedPoints: 1000 }, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, recoveryBoost: 16, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .08, warning: .65, danger: .78, dangerDuration: 2.5, dangerRadius: 1.8, damage: 18 } },
     { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", objective: "MAP BOTH TARGET LANES", duration: 100, targetCount: 2, anodeCount: 1, sourceConfig: { positions: [{ x: .36, y: .42 }, { x: .66, y: .56 }], intensities: [.68, .84], requiredProgress: 4 }, scoreConfig: { scanPoints: 150, mappedPoints: 1500 }, empEnabled: true, empConfig: { enabled: true, firstPulseAt: 24, intervals: [22], duration: 1.8, warningLead: 2 }, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, recoveryBoost: 15, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2.2, max: 100 }, anodeConfig: { heatRate: .22, coolRate: .07, warning: .64, danger: .8, dangerDuration: 2.8, dangerRadius: 1.9, damage: 20 } },
-    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", objective: "MAP ALL SOURCES · MANAGE HEAT", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 88, recovery: 56, lockoutSeconds: 2.5, max: 100 }, anodeConfig: { heatRate: .25, coolRate: .05, warning: .6, danger: .78, dangerDuration: 3, dangerRadius: 2, damage: 22 } },
-    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", objective: "MAP THE SPECTRUM · RIDE OUT EMP", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, empConfig: { enabled: true, firstPulseAt: 12, intervals: [17, 13, 19, 12], duration: 2.5, warningLead: 2 }, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 86, recovery: 55, lockoutSeconds: 2.8, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .05, warning: .58, danger: .76, dangerDuration: 3.2, dangerRadius: 2.1, damage: 24 } },
-    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", objective: "MAP THE FINAL SPECTRUM", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, empConfig: { enabled: true, firstPulseAt: 9, intervals: [12, 10, 8, 14, 9], duration: 3, warningLead: 2.2 }, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, recoveryBoost: 12, warning: 60, critical: 84, recovery: 54, lockoutSeconds: 3, max: 100 }, anodeConfig: { heatRate: .28, coolRate: .04, warning: .55, danger: .74, dangerDuration: 3.5, dangerRadius: 2.2, damage: 26 } }
+    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", objective: "MAP ALL SOURCES · MANAGE HEAT", duration: 105, targetCount: 2, anodeCount: 2, sourceConfig: { positions: [{ x: .32, y: .37 }, { x: .74, y: .61 }], intensities: [.78, .92], requiredProgress: 4 }, scoreConfig: { scanPoints: 180, mappedPoints: 1800 }, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 88, recovery: 56, lockoutSeconds: 2.5, max: 100 }, anodeConfig: { heatRate: .25, coolRate: .05, warning: .6, danger: .78, dangerDuration: 3, dangerRadius: 2, damage: 22 } },
+    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", objective: "MAP THE SPECTRUM · RIDE OUT EMP", duration: 110, targetCount: 3, anodeCount: 2, sourceConfig: { positions: [{ x: .27, y: .34 }, { x: .56, y: .46 }, { x: .78, y: .63 }], intensities: [.76, .88, .98], requiredProgress: 4 }, scoreConfig: { scanPoints: 220, mappedPoints: 2200 }, empEnabled: true, empConfig: { enabled: true, firstPulseAt: 12, intervals: [17, 13, 19, 12], duration: 2.5, warningLead: 2 }, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 86, recovery: 55, lockoutSeconds: 2.8, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .05, warning: .58, danger: .76, dangerDuration: 3.2, dangerRadius: 2.1, damage: 24 } },
+    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", objective: "MAP THE FINAL SPECTRUM", duration: 120, targetCount: 4, anodeCount: 3, sourceConfig: { positions: [{ x: .28, y: .34 }, { x: .43, y: .62 }, { x: .65, y: .62 }, { x: .79, y: .34 }], intensities: [.8, .88, .94, 1], requiredProgress: 5 }, scoreConfig: { scanPoints: 280, mappedPoints: 2800 }, empEnabled: true, empConfig: { enabled: true, firstPulseAt: 9, intervals: [12, 10, 8, 14, 9], duration: 3, warningLead: 2.2 }, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, recoveryBoost: 12, warning: 60, critical: 84, recovery: 54, lockoutSeconds: 3, max: 100 }, anodeConfig: { heatRate: .28, coolRate: .04, warning: .55, danger: .74, dangerDuration: 3.5, dangerRadius: 2.2, damage: 26 } }
   ];
   const ENVIRONMENT_THEMES = [
     { layout: "clean", background: ["#0b202b", "#071018"], glow: "rgba(59, 182, 183, .18)", accent: "#62f4e3", secondary: "#389fff", warm: "#ff9a57", warning: "#ff765e", particles: "#76f8e9" },
@@ -1088,10 +1088,10 @@
   function createLevelSystems(level) {
     const defaultSourceConfig = {
       positions: [
-      { x: 0.72, y: 0.38 },
-      { x: 0.68, y: 0.65 },
-      { x: 0.81, y: 0.48 },
-      { x: 0.58, y: 0.33 }
+        { x: 0.72, y: 0.38 },
+        { x: 0.68, y: 0.65 },
+        { x: 0.81, y: 0.48 },
+        { x: 0.58, y: 0.33 }
       ],
       requiredProgress: 3
     };
@@ -1287,23 +1287,28 @@
 
   function finishLevel() {
     const completedLevel = LEVELS[state.levelIndex];
+    const finalLevel = completedLevel.id === LEVELS.length;
     const result = saveLevelResult(true);
     inputManager.clearHeld();
     saveProgress(completedLevel.id + 1);
-    setScreen(GAME_STATES.LEVEL_COMPLETED);
-    elements.resultEyebrow.innerHTML = '<span class="eyebrow-line"></span> CHAMBER REPORT';
-    elements.resultTitle.innerHTML = completedLevel.id === 1
-      ? "TRAINING<br><span>COMPLETE</span>" : "SPECTRUM<br><span>MAPPED</span>";
+    setScreen(finalLevel ? GAME_STATES.VICTORY : GAME_STATES.LEVEL_COMPLETED);
+    elements.resultEyebrow.innerHTML = finalLevel
+      ? '<span class="eyebrow-line"></span> FINAL CHAMBER REPORT'
+      : '<span class="eyebrow-line"></span> CHAMBER REPORT';
+    elements.resultTitle.innerHTML = finalLevel
+      ? "FINAL<br><span>VICTORY</span>"
+      : completedLevel.id === 1 ? "TRAINING<br><span>COMPLETE</span>" : "SPECTRUM<br><span>MAPPED</span>";
     const nextLevel = LEVELS[state.levelIndex + 1];
-    const progressMessage = nextLevel ? `Level 0${nextLevel.id} unlocked and progress saved.`
-      : "All five chambers complete. Progress saved.";
-    elements.resultCopy.textContent = `${completedLevel.title} objective complete. Total score ${String(state.score + rhythmManager.score).padStart(6, "0")}; rhythm ${String(rhythmManager.score).padStart(6, "0")}; best combo ${rhythmManager.bestCombo}. Personal best ${String(result.bestScore).padStart(6, "0")} · ${result.bestCombo} combo · ${result.bestCoverage}% surveyed · ${result.completions} completions. ${progressMessage}`;
-    elements.resultPrimary.textContent = "CONTINUE TO ARCHIVE";
+    const progressMessage = finalLevel ? "All five chambers complete. Final progress saved."
+      : `Level 0${nextLevel.id} unlocked and progress saved.`;
+    elements.resultCopy.textContent = `${completedLevel.title} objective complete. Total score ${String(state.score + rhythmManager.score).padStart(6, "0")}; rhythm ${String(rhythmManager.score).padStart(6, "0")}; best combo ${rhythmManager.bestCombo}; accuracy ${rhythmManager.getAccuracy()}%. Personal best ${String(result.bestScore).padStart(6, "0")} · ${result.bestCombo} combo · ${result.bestCoverage}% surveyed · ${result.completions} completions. ${progressMessage}`;
+    elements.resultPrimary.textContent = finalLevel ? "FINAL REPORT" : "CONTINUE TO ARCHIVE";
     elements.resultPrimary.onclick = () => {
       renderLevelList();
       setScreen(GAME_STATES.LEVEL_SELECT);
     };
-    elements.resultMenuButton.textContent = completedLevel.id === 1 ? "REPLAY TRAINING" : "REPLAY CHAMBER";
+    elements.resultMenuButton.textContent = finalLevel ? "REPLAY FINAL SPECTRUM"
+      : completedLevel.id === 1 ? "REPLAY TRAINING" : "REPLAY CHAMBER";
   }
 
   function endGame(reason) {
@@ -2278,7 +2283,7 @@
     setScreen(GAME_STATES.MAIN_MENU);
   });
   elements.resultMenuButton.addEventListener("click", () => {
-    if (state.screen === GAME_STATES.LEVEL_COMPLETED) startLevel(state.levelIndex);
+    if ([GAME_STATES.LEVEL_COMPLETED, GAME_STATES.VICTORY].includes(state.screen)) startLevel(state.levelIndex);
     else setScreen(GAME_STATES.MAIN_MENU);
   });
 
