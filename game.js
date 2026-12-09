@@ -583,9 +583,60 @@
     }
   }
 
+  class SoundManager {
+    constructor() {
+      this.context = null;
+      this.failed = false;
+    }
+
+    unlock() {
+      if (this.context || this.failed) return;
+      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextConstructor) return;
+      try {
+        this.context = new AudioContextConstructor();
+        if (this.context.state === "suspended") {
+          this.context.resume().catch((error) => {
+            console.warn("Unable to resume optional game audio.", error);
+          });
+        }
+      } catch (error) {
+        this.failed = true;
+        console.warn("Optional game audio is unavailable.", error);
+      }
+    }
+
+    playTone(frequency, duration, offset = 0) {
+      if (!settings.effectsEnabled || !settings.masterVolume || this.failed) return;
+      this.unlock();
+      if (!this.context || this.context.state !== "running") return;
+      try {
+        const startAt = this.context.currentTime + offset;
+        const oscillator = this.context.createOscillator();
+        const volume = this.context.createGain();
+        oscillator.type = "sine";
+        oscillator.frequency.setValueAtTime(frequency, startAt);
+        volume.gain.setValueAtTime(settings.masterVolume / 100 * .055, startAt);
+        volume.gain.exponentialRampToValueAtTime(.0001, startAt + duration);
+        oscillator.connect(volume);
+        volume.connect(this.context.destination);
+        oscillator.start(startAt);
+        oscillator.stop(startAt + duration);
+      } catch (error) {
+        console.warn("Unable to play optional game audio.", error);
+      }
+    }
+
+    playEmpWarning() {
+      this.playTone(680, .12);
+      this.playTone(920, .12, .16);
+    }
+  }
+
   const canvas = document.querySelector("#gameCanvas");
   const ctx = canvas.getContext("2d");
   const settings = loadSettings();
+  const soundManager = new SoundManager();
   const elements = {
     gameFrame: document.querySelector(".game-frame"),
     hud: document.querySelector("#hud"),
@@ -1045,6 +1096,7 @@
   function startLevel(index) {
     const level = LEVELS[index];
     if (!level || level.id !== 1 || level.id > state.unlockedLevel) return;
+    soundManager.unlock();
     state.levelIndex = index;
     state.environmentLevelIndex = index;
     state.score = 0;
@@ -1313,6 +1365,8 @@
     if (state.screen !== GAME_STATES.PLAYING) return;
 
     const empEvents = state.emp.update(dt, state.emp.lastSwitch);
+    if (empEvents.warning) soundManager.playEmpWarning();
+    if (empEvents.started) soundManager.playTone(260, .2);
     if (empEvents.started || empEvents.ended) {
       state.switches.forEach((labSwitch) => {
         labSwitch.locked = empEvents.started && labSwitch.id === state.emp.lockedSwitchId;
@@ -1821,20 +1875,66 @@
     });
 
     drawSensor(width, height, time);
-    if (state.emp.active) {
-      ctx.fillStyle = "rgba(94, 144, 255, .13)";
-      ctx.fillRect(0, 0, width, height);
-      ctx.fillStyle = "#a9c5ff";
-      ctx.textAlign = "center";
-      ctx.font = "11px monospace";
-      ctx.fillText("EMP DISTORTION // SWITCH LOCK", width / 2, height * .74);
-      ctx.textAlign = "left";
-    }
+    drawEmpEffects(width, height, time, theme);
     if (state.damageFlashRemaining > 0) {
       ctx.fillStyle = `rgba(255, 70, 64, ${state.damageFlashRemaining * .16})`;
       ctx.fillRect(0, 0, width, height);
     }
     drawAimCursor(width, height, time);
+  }
+
+  function drawEmpEffects(width, height, time, theme) {
+    if (!state.emp.active && !state.emp.warningActive) return;
+    ctx.save();
+    ctx.textAlign = "center";
+    if (state.emp.warningActive) {
+      const progress = 1 - state.emp.getWarningRemaining() / state.emp.config.warningLead;
+      ctx.globalAlpha = .25 + Math.sin(time * 10) * .12;
+      ctx.strokeStyle = "#a9c5ff";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 8]);
+      ctx.strokeRect(width * .06, height * .16, width * .88, height * .64);
+      ctx.setLineDash([]);
+      ctx.globalAlpha = .8;
+      drawWarningBeacon(width * .94, height * .18, time, theme);
+      ctx.fillStyle = "#a9c5ff";
+      ctx.font = "10px monospace";
+      ctx.fillText(`EMP APPROACHING · ${(state.emp.getWarningRemaining()).toFixed(1)}s`,
+        width / 2, height * .75);
+      ctx.globalAlpha = .45 + progress * .45;
+      ctx.fillRect(width * .35, height * .77, width * .3 * progress, 2);
+    } else {
+      ctx.fillStyle = "rgba(74, 114, 255, .13)";
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = `rgba(154, 189, 255, ${.06 + Math.sin(time * 13) * .025})`;
+      for (let index = 0; index < 7; index += 1) {
+        const offset = Math.sin(time * 11 + index * 2.4) * width * .018;
+        const y = height * (.2 + index * .085);
+        ctx.fillRect(offset, y, width * .62, 2);
+        ctx.fillRect(width * .72 - offset, y + 3, width * .2, 1);
+      }
+      ctx.strokeStyle = "#9bbaff";
+      ctx.shadowColor = "#6d96ff";
+      ctx.shadowBlur = 8;
+      ctx.lineWidth = 1.5;
+      for (let arc = 0; arc < 4; arc += 1) {
+        const startX = width * (.16 + arc * .22);
+        const startY = height * (.2 + (arc % 2) * .45);
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        for (let segment = 1; segment <= 4; segment += 1) {
+          const x = startX + segment * 7;
+          const y = startY + Math.sin(time * 18 + arc + segment * 1.7) * 9;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#a9c5ff";
+      ctx.textAlign = "center";
+      ctx.font = "11px monospace";
+      ctx.fillText("EMP DISTORTION // SWITCH LOCK", width / 2, height * .74);
+    }
+    ctx.restore();
   }
 
   function drawHeatSignature(source, x, y, theme) {
