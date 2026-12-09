@@ -261,7 +261,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   font-size: 7px;
   letter-spacing: .04em;
 }
-.target-readout strong { color: #d7e8e7; font-size: 8px; font-weight: 500; }
+.target-readout strong { color: #d7e8e7; font-size: 8px; font-weight: 500; white-space: nowrap; }
 .target-readout small {
   grid-column: 1 / -1;
   overflow: hidden;
@@ -292,6 +292,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 }
 .rhythm-stats { padding-top: 7px; border-top: 1px solid rgba(123, 169, 176, .15); color: #81979b; font-size: 7px; letter-spacing: .025em; }
 #rhythmScore { color: var(--cyan); }
+.rhythm-total-score { display: none; color: var(--orange); }
+#rhythmTotalScore.is-score-flash,
+.hud-score strong.is-score-flash { animation: score-flash .5s ease-out; }
 .rhythm-combo { color: #b7c9c9; }
 .rhythm-stats.is-combo .rhythm-combo { animation: combo-pop .32s ease-out; }
 .rhythm-hud.is-beat .rhythm-target-marker::before { animation: rhythm-wave .55s ease-out; }
@@ -306,6 +309,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 @keyframes combo-pop {
   0% { color: #fff; transform: scale(1.16); text-shadow: 0 0 12px var(--cyan); }
   100% { color: #b7c9c9; transform: scale(1); text-shadow: none; }
+}
+@keyframes score-flash {
+  0% { color: #fff; transform: scale(1.12); text-shadow: 0 0 12px var(--orange); }
+  100% { color: var(--cyan); transform: scale(1); text-shadow: none; }
 }
 .game-frame.is-playing #gameCanvas { cursor: none; touch-action: none; }
 .controls-guide {
@@ -614,6 +621,8 @@ h2 { font-size: clamp(40px, 5vw, 58px); }
   .rhythm-readouts { gap: 4px; font-size: 5.5px; }
   .rhythm-feedback-row strong { font-size: 7px; }
   .rhythm-stats { justify-content: flex-start; flex-wrap: wrap; column-gap: 8px; font-size: 5.5px; }
+  #rhythmTotalScore { display: inline; }
+  #rhythmBestCombo { display: none; }
   .heat-map-canvas { height: 48px; }
   .temperature-heading { align-items: flex-start; flex-direction: column; gap: 3px; }
   .screen-panel { padding: 18px; }
@@ -633,7 +642,7 @@ h2 { font-size: clamp(40px, 5vw, 58px); }
   .rhythm-readouts { gap: 3px; font-size: 5px; }
   .rhythm-feedback-row { min-height: 17px; margin-top: 1px; }
   .target-readout { gap: 2px 6px; padding: 3px 0; }
-  .target-readout small { display: none; }
+  #hudDetectionStatus { display: none; }
   .heat-map-heading { padding-top: 2px; }
   .heat-map-canvas { height: 24px; margin-top: 2px; }
   .rhythm-stats { padding-top: 3px; }
