@@ -102,7 +102,8 @@
   }
 
   class HeatSource {
-    constructor({ x, y, intensity = 0.75, requiredProgress = 3 }) {
+    constructor({ id, x, y, intensity = 0.75, requiredProgress = 3 }) {
+      this.id = id;
       this.x = x;
       this.y = y;
       this.intensity = intensity;
@@ -116,12 +117,7 @@
     }
 
     isInBeam(sensor, width, height) {
-      const dx = (this.x - sensor.x) * width;
-      const dy = (this.y - sensor.y) * height;
-      const distance = Math.hypot(dx, dy);
-      if (distance > sensor.detectionBeamLength || distance === 0) return false;
-      const targetAngle = Math.atan2(dy, dx);
-      return Math.abs(angleDifference(targetAngle, sensor.angle)) <= this.detectionAngle;
+      return isPointInSensorBeam(this.x, this.y, sensor, width, height, this.detectionAngle);
     }
 
     addProgress(quality = "GOOD") {
@@ -137,6 +133,57 @@
     update(dt) {
       this.animationTime += dt;
       this.flashRemaining = Math.max(0, this.flashRemaining - dt);
+    }
+  }
+
+  class HeatMapManager {
+    constructor(columns = 12, rows = 6) {
+      this.columns = columns;
+      this.rows = rows;
+      this.reset();
+    }
+
+    reset(sources = []) {
+      this.cells = Array.from({ length: this.rows }, () => Array(this.columns).fill(false));
+      this.scannedCellCount = 0;
+      this.targetCount = sources.length;
+      this.discoveredSources = new Map();
+    }
+
+    scan(sensor, width, height) {
+      let newlyScanned = 0;
+      this.cells.forEach((row, rowIndex) => {
+        row.forEach((scanned, columnIndex) => {
+          if (scanned) return;
+          const x = (columnIndex + 0.5) / this.columns;
+          const y = (rowIndex + 0.5) / this.rows;
+          if (isPointInSensorBeam(x, y, sensor, width, height, 0.16)) {
+            row[columnIndex] = true;
+            newlyScanned += 1;
+          }
+        });
+      });
+      this.scannedCellCount += newlyScanned;
+      return newlyScanned;
+    }
+
+    revealSource(source) {
+      if (!source.revealed) return false;
+      this.discoveredSources.set(source.id, {
+        id: source.id,
+        x: source.x,
+        y: source.y,
+        intensity: source.intensity,
+        progress: source.progress,
+        requiredProgress: source.requiredProgress,
+        mapped: source.mapped
+      });
+      return true;
+    }
+
+    getCoverage() {
+      const totalCells = this.columns * this.rows;
+      return totalCells ? Math.round(this.scannedCellCount / totalCells * 100) : 0;
     }
   }
 
@@ -342,6 +389,7 @@
     dimensions: { width: 0, height: 0, dpr: 1 }
   };
 
+  const heatMapManager = new HeatMapManager();
   const rhythmManager = new RhythmManager(() => {
     triggerPulseFeedback();
   });
@@ -623,6 +671,7 @@
       { x: 0.58, y: 0.33 }
     ];
     state.sources = Array.from({ length: level.targetCount }, (_, index) => new HeatSource({
+      id: `heat-source-${level.id}-${index + 1}`,
       x: positions[index].x,
       y: positions[index].y,
       intensity: 0.72 + index * 0.05,
@@ -657,6 +706,7 @@
     rhythmManager.start(RHYTHM_CONFIGS[index]);
     inputManager.clearHeld();
     createLevelSystems(level);
+    heatMapManager.reset(state.sources);
     setScreen(GAME_STATES.PLAYING);
     renderLevelList();
     updateHud();
@@ -788,6 +838,15 @@
     return Math.atan2(Math.sin(a - b), Math.cos(a - b));
   }
 
+  function isPointInSensorBeam(x, y, sensor, width, height, angleThreshold) {
+    const dx = (x - sensor.x) * width;
+    const dy = (y - sensor.y) * height;
+    const distance = Math.hypot(dx, dy);
+    if (distance > sensor.detectionBeamLength || distance === 0) return false;
+    const targetAngle = Math.atan2(dy, dx);
+    return Math.abs(angleDifference(targetAngle, sensor.angle)) <= angleThreshold;
+  }
+
   function scanHeatSources(quality) {
     if (quality === "MISS") {
       state.detectionStatus = "TIMING MISS · NO PROGRESS";
@@ -800,6 +859,7 @@
 
     const width = state.dimensions.width;
     const height = state.dimensions.height;
+    heatMapManager.scan(state.sensor, width, height);
     const source = state.sources.find((candidate) => !candidate.mapped
       && candidate.isInBeam(state.sensor, width, height));
     if (!source) {
@@ -810,6 +870,7 @@
     }
 
     const mapped = source.addProgress(quality);
+    heatMapManager.revealSource(source);
     if (mapped) {
       state.mappedSources += 1;
       state.score += state.sensor.gain ? 1500 : 1000;
