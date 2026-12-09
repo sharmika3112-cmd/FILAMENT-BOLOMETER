@@ -40,19 +40,81 @@
       <section id="mainMenu" class="screen-panel">
         <div class="eyebrow"><span class="eyebrow-line"></span> FIELD RESEARCH DIVISION</div>
         <h1>VACUUM<br><span>PULSE</span></h1>
-        <p class="panel-copy">Read the rhythm. Find the heat.<br>Map the unseen spectrum.</p>
+        <p class="menu-subtitle">READ THE RHYTHM. FIND THE HEAT.</p>
+        <p class="panel-copy">Map the unseen spectrum. Trust the signal.</p>
         <div class="menu-actions">
-          <button id="startButton" class="primary-button" type="button">INITIALIZE SENSOR <span>↗</span></button>
-          <button id="levelSelectButton" class="secondary-button" type="button">CHAMBER SELECT</button>
+          <button id="startButton" class="primary-button" type="button">START GAME <span>↗</span></button>
+          <button id="levelSelectButton" class="secondary-button" type="button">LEVEL SELECT</button>
+          <button id="howToPlayButton" class="secondary-button" type="button">HOW TO PLAY</button>
+          <button id="settingsButton" class="secondary-button" type="button">SETTINGS</button>
         </div>
         <div class="control-hint"><span class="keycap">WASD / MOUSE</span> AIM <span class="hint-divider">/</span> <span class="keycap">SPACE / HOLD</span> SCAN</div>
       </section>
 
       <section id="levelSelect" class="screen-panel level-panel" hidden>
-        <div class="eyebrow"><span class="eyebrow-line"></span> SELECT A CHAMBER</div>
-        <h2>LABORATORY<br><span>ARCHIVE</span></h2>
+        <div class="eyebrow"><span class="eyebrow-line"></span> SELECT A LEVEL</div>
+        <h2>LEVEL<br><span>ARCHIVE</span></h2>
         <div id="levelList" class="level-list"></div>
         <button id="backFromLevels" class="text-button" type="button">← BACK TO MAIN MENU</button>
+      </section>
+
+      <section id="howToPlayScreen" class="screen-panel content-panel instructions-panel" hidden>
+        <div class="eyebrow"><span class="eyebrow-line"></span> FIELD MANUAL · QUICK BRIEFING</div>
+        <h2>HOW TO<br><span>PLAY</span></h2>
+        <p class="panel-copy">Open a briefing to learn the controls and chamber systems.</p>
+        <div class="instruction-list">
+          <details class="instruction-card" open>
+            <summary><span>01</span> Aim the bolometer</summary>
+            <p>Move your mouse to point the tungsten-glow bolometer. You can also aim with WASD or the arrow keys.</p>
+          </details>
+          <details class="instruction-card">
+            <summary><span>02</span> Activate the sensor</summary>
+            <p>Click and hold the left mouse button, or press and hold SPACE, to activate the sensor beam. Release to cool it down.</p>
+          </details>
+          <details class="instruction-card">
+            <summary><span>03</span> Follow rhythm pulses</summary>
+            <p>The chamber sends regular rhythm pulses. Keep the beam aimed at a heat signature as pulses arrive to build a reading.</p>
+          </details>
+          <details class="instruction-card">
+            <summary><span>04</span> Detect hidden heat</summary>
+            <p>Hidden sources are revealed by accurate readings. Hold your aim steady on a source through three pulses to map it.</p>
+          </details>
+          <details class="instruction-card">
+            <summary><span>05</span> Protect glass anodes</summary>
+            <p>Scanning raises sensor temperature, especially near glass anodes. Release the sensor to cool, or activate COOLING with 1.</p>
+          </details>
+          <details class="instruction-card">
+            <summary><span>06</span> Ride out EMP pulses</summary>
+            <p>EMP pulses temporarily lock a switch. Wait for the distortion to pass before using the locked control.</p>
+          </details>
+          <details class="instruction-card">
+            <summary><span>07</span> Complete a level</summary>
+            <p>Map every heat source before time runs out and keep the sensor below its safe temperature. Level 1 is currently playable.</p>
+          </details>
+        </div>
+        <button id="backFromHowToPlay" class="text-button" type="button">← BACK TO MAIN MENU</button>
+      </section>
+
+      <section id="settingsScreen" class="screen-panel content-panel settings-panel" hidden>
+        <div class="eyebrow"><span class="eyebrow-line"></span> SYSTEM CONFIGURATION</div>
+        <h2>LAB<br><span>SETTINGS</span></h2>
+        <p class="panel-copy">Your preferences are saved on this device.</p>
+        <div class="settings-list">
+          <div class="setting-row">
+            <div><strong>MUSIC</strong><small>Background soundtrack</small></div>
+            <button id="musicToggle" class="setting-toggle" type="button" aria-pressed="true">ON</button>
+          </div>
+          <div class="setting-row">
+            <div><strong>SOUND EFFECTS</strong><small>Interface and sensor audio</small></div>
+            <button id="effectsToggle" class="setting-toggle" type="button" aria-pressed="true">ON</button>
+          </div>
+          <div class="setting-row volume-row">
+            <label for="volumeSlider"><strong>MASTER VOLUME</strong><small id="volumeValue">70%</small></label>
+            <input id="volumeSlider" type="range" min="0" max="100" step="1" value="70">
+          </div>
+          <p class="settings-note">Audio preferences are ready for the game audio system.</p>
+        </div>
+        <button id="backFromSettings" class="text-button" type="button">← BACK TO MAIN MENU</button>
       </section>
 
       <section id="pauseScreen" class="screen-panel compact-panel" hidden>

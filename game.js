@@ -4,6 +4,8 @@
   const GAME_STATES = Object.freeze({
     MAIN_MENU: "MAIN_MENU",
     LEVEL_SELECT: "LEVEL_SELECT",
+    HOW_TO_PLAY: "HOW_TO_PLAY",
+    SETTINGS: "SETTINGS",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
     LEVEL_COMPLETED: "LEVEL_COMPLETED",
@@ -12,16 +14,19 @@
   });
 
   const STORAGE_KEY = "vacuumPulseProgress";
+  const SETTINGS_STORAGE_KEY = "vacuumPulseSettings";
+  const DEFAULT_SETTINGS = { musicEnabled: true, effectsEnabled: true, masterVolume: 70 };
   const LEVELS = [
-    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", duration: 90, pulseMs: 1800, targetCount: 1, anodeCount: 1, empEnabled: false },
-    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", duration: 100, pulseMs: 1650, targetCount: 2, anodeCount: 1, empEnabled: false },
-    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", duration: 105, pulseMs: 1500, targetCount: 2, anodeCount: 2, empEnabled: false },
-    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", duration: 110, pulseMs: 1400, targetCount: 3, anodeCount: 2, empEnabled: true },
-    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", duration: 120, pulseMs: 1250, targetCount: 4, anodeCount: 3, empEnabled: true }
+    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, pulseMs: 1800, targetCount: 1, anodeCount: 1, empEnabled: false },
+    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, pulseMs: 1650, targetCount: 2, anodeCount: 1, empEnabled: false },
+    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, pulseMs: 1500, targetCount: 2, anodeCount: 2, empEnabled: false },
+    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, pulseMs: 1400, targetCount: 3, anodeCount: 2, empEnabled: true },
+    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, pulseMs: 1250, targetCount: 4, anodeCount: 3, empEnabled: true }
   ];
 
   const canvas = document.querySelector("#gameCanvas");
   const ctx = canvas.getContext("2d");
+  const settings = loadSettings();
   const elements = {
     hud: document.querySelector("#hud"),
     hudLevel: document.querySelector("#hudLevel"),
@@ -34,6 +39,12 @@
     pulseStatus: document.querySelector("#pulseStatus"),
     mainMenu: document.querySelector("#mainMenu"),
     levelSelect: document.querySelector("#levelSelect"),
+    howToPlayScreen: document.querySelector("#howToPlayScreen"),
+    settingsScreen: document.querySelector("#settingsScreen"),
+    musicToggle: document.querySelector("#musicToggle"),
+    effectsToggle: document.querySelector("#effectsToggle"),
+    volumeSlider: document.querySelector("#volumeSlider"),
+    volumeValue: document.querySelector("#volumeValue"),
     pauseScreen: document.querySelector("#pauseScreen"),
     resultScreen: document.querySelector("#resultScreen"),
     resultEyebrow: document.querySelector("#resultEyebrow"),
@@ -74,6 +85,40 @@
     }
   }
 
+  function loadSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || "null");
+      if (!saved || typeof saved !== "object") return { ...DEFAULT_SETTINGS };
+      return {
+        musicEnabled: typeof saved.musicEnabled === "boolean" ? saved.musicEnabled : DEFAULT_SETTINGS.musicEnabled,
+        effectsEnabled: typeof saved.effectsEnabled === "boolean" ? saved.effectsEnabled : DEFAULT_SETTINGS.effectsEnabled,
+        masterVolume: Number.isFinite(saved.masterVolume)
+          ? Math.max(0, Math.min(100, Math.round(saved.masterVolume)))
+          : DEFAULT_SETTINGS.masterVolume
+      };
+    } catch (error) {
+      console.warn("Unable to read saved Vacuum Pulse settings.", error);
+      return { ...DEFAULT_SETTINGS };
+    }
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    } catch (error) {
+      console.warn("Unable to save Vacuum Pulse settings.", error);
+    }
+  }
+
+  function updateSettingsUI() {
+    elements.musicToggle.setAttribute("aria-pressed", String(settings.musicEnabled));
+    elements.musicToggle.textContent = settings.musicEnabled ? "ON" : "OFF";
+    elements.effectsToggle.setAttribute("aria-pressed", String(settings.effectsEnabled));
+    elements.effectsToggle.textContent = settings.effectsEnabled ? "ON" : "OFF";
+    elements.volumeSlider.value = String(settings.masterVolume);
+    elements.volumeValue.textContent = `${settings.masterVolume}%`;
+  }
+
   function saveProgress(level) {
     state.unlockedLevel = Math.max(state.unlockedLevel, Math.min(5, level));
     try {
@@ -87,6 +132,8 @@
     state.screen = next;
     elements.mainMenu.hidden = next !== GAME_STATES.MAIN_MENU;
     elements.levelSelect.hidden = next !== GAME_STATES.LEVEL_SELECT;
+    elements.howToPlayScreen.hidden = next !== GAME_STATES.HOW_TO_PLAY;
+    elements.settingsScreen.hidden = next !== GAME_STATES.SETTINGS;
     elements.pauseScreen.hidden = next !== GAME_STATES.PAUSED;
     elements.resultScreen.hidden = next !== GAME_STATES.LEVEL_COMPLETED
       && next !== GAME_STATES.GAME_OVER
@@ -147,8 +194,24 @@
       button.className = "level-option";
       button.type = "button";
       button.disabled = !unlocked || !available;
-      const tag = available ? level.difficulty : unlocked ? "COMING SOON" : "LOCKED";
-      button.innerHTML = `<span class="level-number">0${level.id}</span><span class="level-name">${level.title}</span><span class="level-tag">${tag}</span>`;
+      button.classList.add(available ? "is-available" : unlocked ? "is-coming-soon" : "is-locked");
+      button.setAttribute("aria-label", `Level ${level.id}: ${level.title}, ${level.difficulty}. ${unlocked ? available ? "Unlocked and playable." : "Unlocked, gameplay coming soon." : "Locked."} ${level.description}`);
+      const number = document.createElement("span");
+      number.className = "level-number";
+      number.textContent = `0${level.id}`;
+      const name = document.createElement("span");
+      name.className = "level-name";
+      name.textContent = level.title;
+      const tag = document.createElement("span");
+      tag.className = "level-tag";
+      tag.textContent = !unlocked ? "LOCKED" : available ? "PLAY" : "UNLOCKED · COMING SOON";
+      const difficulty = document.createElement("span");
+      difficulty.className = "level-difficulty";
+      difficulty.textContent = level.difficulty;
+      const description = document.createElement("span");
+      description.className = "level-description";
+      description.textContent = level.description;
+      button.append(number, name, tag, difficulty, description);
       if (unlocked && available) button.addEventListener("click", () => startLevel(index));
       elements.levelList.append(button);
     });
@@ -353,7 +416,25 @@
     drawVacuumTube(width * .52, height * .28, Math.min(width, height) * .1, time);
     drawVacuumTube(width * .43, height * .57, Math.min(width, height) * .075, time + 1.2);
     drawBench(width, height, time);
+    drawAmbientParticles(width, height, time);
     drawVignette(width, height);
+  }
+
+  function drawAmbientParticles(width, height, time) {
+    for (let index = 0; index < 24; index += 1) {
+      const x = (index * 127 + time * (8 + index % 5)) % width;
+      const y = (index * 71 + Math.sin(time * .35 + index) * 18 + height) % height;
+      const alpha = .12 + (Math.sin(time * 1.4 + index * 2) + 1) * .13;
+      ctx.beginPath();
+      ctx.arc(x, y, index % 7 === 0 ? 1.5 : 1, 0, Math.PI * 2);
+      ctx.fillStyle = index % 6 === 0
+        ? `rgba(255, 154, 87, ${alpha})`
+        : `rgba(98, 244, 227, ${alpha})`;
+      ctx.shadowColor = index % 6 === 0 ? "#ff9a57" : "#62f4e3";
+      ctx.shadowBlur = 5;
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
   }
 
   function drawWallPanel(x, y, width, height) {
@@ -612,6 +693,25 @@
     setScreen(GAME_STATES.LEVEL_SELECT);
   });
   document.querySelector("#backFromLevels").addEventListener("click", () => setScreen(GAME_STATES.MAIN_MENU));
+  document.querySelector("#howToPlayButton").addEventListener("click", () => setScreen(GAME_STATES.HOW_TO_PLAY));
+  document.querySelector("#backFromHowToPlay").addEventListener("click", () => setScreen(GAME_STATES.MAIN_MENU));
+  document.querySelector("#settingsButton").addEventListener("click", () => setScreen(GAME_STATES.SETTINGS));
+  document.querySelector("#backFromSettings").addEventListener("click", () => setScreen(GAME_STATES.MAIN_MENU));
+  elements.musicToggle.addEventListener("click", () => {
+    settings.musicEnabled = !settings.musicEnabled;
+    saveSettings();
+    updateSettingsUI();
+  });
+  elements.effectsToggle.addEventListener("click", () => {
+    settings.effectsEnabled = !settings.effectsEnabled;
+    saveSettings();
+    updateSettingsUI();
+  });
+  elements.volumeSlider.addEventListener("input", () => {
+    settings.masterVolume = Number(elements.volumeSlider.value);
+    saveSettings();
+    updateSettingsUI();
+  });
   document.querySelector("#pauseButton").addEventListener("click", () => {
     state.sensor.active = false;
     setScreen(GAME_STATES.PAUSED);
@@ -633,9 +733,13 @@
   canvas.addEventListener("pointerleave", () => { state.pointer.inside = false; });
   window.addEventListener("keydown", (event) => {
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    const targetIsInteractive = event.target instanceof HTMLElement
+      && event.target.closest("button, a, input, summary, select, textarea");
     state.keys.add(key);
-    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
-    if (event.key === " " && state.screen === GAME_STATES.PLAYING) state.sensor.active = true;
+    if (!targetIsInteractive && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(event.key)) {
+      event.preventDefault();
+    }
+    if (event.key === " " && state.screen === GAME_STATES.PLAYING && !targetIsInteractive) state.sensor.active = true;
     if (!event.repeat && (event.key === "1" || event.key === "2")) activateSwitch(event.key);
     if (event.key === "Escape") {
       if (state.screen === GAME_STATES.PLAYING) {
@@ -643,7 +747,8 @@
         setScreen(GAME_STATES.PAUSED);
       } else if (state.screen === GAME_STATES.PAUSED) {
         setScreen(GAME_STATES.PLAYING);
-      } else if (state.screen === GAME_STATES.LEVEL_SELECT) {
+      } else if (state.screen === GAME_STATES.LEVEL_SELECT || state.screen === GAME_STATES.HOW_TO_PLAY
+        || state.screen === GAME_STATES.SETTINGS) {
         setScreen(GAME_STATES.MAIN_MENU);
       }
     }
@@ -660,6 +765,7 @@
   window.addEventListener("resize", resizeCanvas);
 
   resizeCanvas();
+  updateSettingsUI();
   setScreen(GAME_STATES.MAIN_MENU);
   requestAnimationFrame(gameLoop);
   requestAnimationFrame(render);
