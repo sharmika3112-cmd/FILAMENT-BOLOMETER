@@ -25,11 +25,11 @@
     { intervalsMs: [1250, 950, 1500, 1100, 850, 1700], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 }
   ];
   const LEVELS = [
-    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, recoveryBoost: 16, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2, max: 100 }, anodeConfig: { heatRate: .2, coolRate: .08, warning: .65 } },
-    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, recoveryBoost: 15, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2.2, max: 100 }, anodeConfig: { heatRate: .22, coolRate: .07, warning: .64 } },
-    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 88, recovery: 56, lockoutSeconds: 2.5, max: 100 }, anodeConfig: { heatRate: .25, coolRate: .05, warning: .6 } },
-    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 86, recovery: 55, lockoutSeconds: 2.8, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .05, warning: .58 } },
-    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, recoveryBoost: 12, warning: 60, critical: 84, recovery: 54, lockoutSeconds: 3, max: 100 }, anodeConfig: { heatRate: .28, coolRate: .04, warning: .55 } }
+    { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, recoveryBoost: 16, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .08, warning: .65, danger: .78, dangerDuration: 2.5, dangerRadius: 1.8, damage: 18 } },
+    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, recoveryBoost: 15, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2.2, max: 100 }, anodeConfig: { heatRate: .22, coolRate: .07, warning: .64, danger: .8, dangerDuration: 2.8, dangerRadius: 1.9, damage: 20 } },
+    { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 88, recovery: 56, lockoutSeconds: 2.5, max: 100 }, anodeConfig: { heatRate: .25, coolRate: .05, warning: .6, danger: .78, dangerDuration: 3, dangerRadius: 2, damage: 22 } },
+    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 86, recovery: 55, lockoutSeconds: 2.8, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .05, warning: .58, danger: .76, dangerDuration: 3.2, dangerRadius: 2.1, damage: 24 } },
+    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, recoveryBoost: 12, warning: 60, critical: 84, recovery: 54, lockoutSeconds: 3, max: 100 }, anodeConfig: { heatRate: .28, coolRate: .04, warning: .55, danger: .74, dangerDuration: 3.5, dangerRadius: 2.2, damage: 26 } }
   ];
   const ENVIRONMENT_THEMES = [
     { layout: "clean", background: ["#0b202b", "#071018"], glow: "rgba(59, 182, 183, .18)", accent: "#62f4e3", secondary: "#389fff", warm: "#ff9a57", warning: "#ff765e", particles: "#76f8e9" },
@@ -299,15 +299,22 @@
   }
 
   class GlassAnode {
-    constructor({ x, y, radius, heatRate, coolRate, warningThreshold }) {
+    constructor({ x, y, radius, heatRate, coolRate, warningThreshold, dangerThreshold, dangerDuration, dangerRadius, contactDamage }) {
       this.x = x;
       this.y = y;
       this.radius = radius;
       this.heatRate = heatRate;
       this.coolRate = coolRate;
       this.warningThreshold = warningThreshold;
+      this.dangerThreshold = dangerThreshold;
+      this.dangerDuration = dangerDuration;
+      this.dangerRadius = dangerRadius;
+      this.contactDamage = contactDamage;
       this.temperature = 0;
       this.warning = false;
+      this.dangerRemaining = 0;
+      this.contactCooldown = 0;
+      this.damageFlashRemaining = 0;
       this.animationTime = 0;
     }
 
@@ -318,8 +325,36 @@
         ? Math.min(1, this.temperature + this.heatRate * dt)
         : Math.max(0, this.temperature - this.coolRate * dt);
       this.warning = this.temperature >= this.warningThreshold;
+      this.dangerRemaining = this.temperature >= this.dangerThreshold
+        ? this.dangerDuration
+        : Math.max(0, this.dangerRemaining - dt);
+      this.contactCooldown = Math.max(0, this.contactCooldown - dt);
+      this.damageFlashRemaining = Math.max(0, this.damageFlashRemaining - dt);
       this.animationTime += dt;
       return exposed;
+    }
+
+    get isDangerous() {
+      return this.temperature >= this.dangerThreshold || this.dangerRemaining > 0;
+    }
+
+    collide(sensor, width, height) {
+      if (!this.isDangerous || this.contactCooldown > 0) return 0;
+      const dx = (sensor.x - this.x) * width;
+      const dy = (sensor.y - this.y) * height;
+      const distance = Math.hypot(dx, dy);
+      const collisionRadius = this.radius * this.dangerRadius + sensor.width * .3;
+      if (distance >= collisionRadius) return 0;
+
+      const directionX = distance ? dx / distance : 1;
+      const directionY = distance ? dy / distance : 0;
+      const safeDistance = collisionRadius + 6;
+      sensor.x = this.x + directionX * safeDistance / width;
+      sensor.y = this.y + directionY * safeDistance / height;
+      sensor.keepInBounds(width, height);
+      this.contactCooldown = .9;
+      this.damageFlashRemaining = .45;
+      return this.contactDamage;
     }
 
     draw(width, height, time, theme) {
@@ -339,9 +374,37 @@
         ctx.setLineDash([]);
         ctx.restore();
       }
+      if (this.isDangerous) {
+        const pulse = .07 + (Math.sin(time * 5) + 1) * .035;
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 74, 67, ${pulse})`;
+        ctx.beginPath();
+        ctx.arc(x, y, this.radius * this.dangerRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = theme.warning;
+        ctx.globalAlpha = .55 + (Math.sin(time * 7) + 1) * .2;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(x, y, this.radius * this.dangerRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      if (this.damageFlashRemaining > 0) {
+        ctx.save();
+        ctx.globalAlpha = this.damageFlashRemaining / .45;
+        ctx.strokeStyle = "#fff4df";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, this.radius * 1.35, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.fillStyle = this.warning ? theme.warning : theme.warm;
       ctx.font = "7px monospace";
-      ctx.fillText(this.warning ? "ANODE HOT" : "ANODE", x - 20, y + this.radius + 12);
+      ctx.fillText(this.isDangerous ? "DANGER ZONE" : this.warning ? "ANODE HOT" : "ANODE",
+        x - (this.isDangerous ? 29 : 20), y + this.radius + 12);
     }
   }
 
@@ -544,6 +607,8 @@
     lastFrame: 0,
     beatFlash: 0,
     scoreFlashRemaining: 0,
+    damageFlashRemaining: 0,
+    lastAnodeDamage: 0,
     sensor: new Sensor(0, 0),
     sources: [],
     mappedSources: 0,
@@ -910,7 +975,11 @@
       radius: 21 + (index % 2) * 3,
       heatRate: level.anodeConfig.heatRate,
       coolRate: level.anodeConfig.coolRate,
-      warningThreshold: level.anodeConfig.warning
+      warningThreshold: level.anodeConfig.warning,
+      dangerThreshold: level.anodeConfig.danger,
+      dangerDuration: level.anodeConfig.dangerDuration,
+      dangerRadius: level.anodeConfig.dangerRadius,
+      contactDamage: level.anodeConfig.damage
     }));
     state.switches = [
       { id: "COOLING", x: 0.12, y: 0.81, locked: false, active: false },
@@ -929,6 +998,8 @@
     state.environmentLevelIndex = index;
     state.score = 0;
     state.scoreFlashRemaining = 0;
+    state.damageFlashRemaining = 0;
+    state.lastAnodeDamage = 0;
     state.remaining = level.duration;
     state.elapsed = 0;
     state.sensor.reset(0.28, 0.57);
@@ -1008,11 +1079,13 @@
     elements.temperatureFill.style.boxShadow = `0 0 8px ${temperatureColor}`;
     elements.temperatureCard.classList.toggle("is-warning", warning);
     elements.temperatureCard.classList.toggle("is-critical", critical);
-    elements.temperatureWarning.hidden = !warning && !state.sensor.overheated;
+    const damageWarning = state.damageFlashRemaining > 0;
+    elements.temperatureWarning.hidden = !warning && !state.sensor.overheated && !damageWarning;
     elements.temperatureWarning.textContent = state.sensor.overheated
       ? `LOCKOUT · COOL TO ${temperatureConfig.recovery}°C`
-      : warning ? "HIGH TEMP · COOL SOON" : "";
-    elements.temperatureWarning.classList.toggle("is-critical", critical);
+      : damageWarning ? `ANODE DISCHARGE · +${state.lastAnodeDamage}°C`
+        : warning ? "HIGH TEMP · COOL SOON" : "";
+    elements.temperatureWarning.classList.toggle("is-critical", critical || damageWarning);
     elements.hudSensorStatus.textContent = state.sensor.overheated
       ? "LOCKED" : state.sensor.active ? "ACTIVE" : "IDLE";
     elements.hudSensorStatus.classList.toggle("is-locked", state.sensor.overheated);
@@ -1179,6 +1252,7 @@
     state.remaining -= dt;
     state.beatFlash = Math.max(0, state.beatFlash - dt);
     state.scoreFlashRemaining = Math.max(0, state.scoreFlashRemaining - dt);
+    state.damageFlashRemaining = Math.max(0, state.damageFlashRemaining - dt);
     rhythmManager.update(dt);
     if (state.screen !== GAME_STATES.PLAYING) return;
 
@@ -1207,6 +1281,13 @@
       if (anode.update(dt, sensor, state.dimensions.width, state.dimensions.height,
         sensor.active && !state.emp.active)) {
         nearAnode = true;
+      }
+      const damage = anode.collide(sensor, state.dimensions.width, state.dimensions.height);
+      if (damage) {
+        sensor.temperature = Math.min(sensor.temperatureConfig.max, sensor.temperature + damage);
+        state.damageFlashRemaining = .45;
+        state.lastAnodeDamage = damage;
+        state.detectionStatus = `ANODE DISCHARGE · +${damage}°C`;
       }
     }
     sensor.updateTemperature(dt, sensor.active && !state.emp.active, nearAnode,
@@ -1695,6 +1776,10 @@
       ctx.font = "11px monospace";
       ctx.fillText("EMP DISTORTION // SWITCH LOCK", width / 2, height * .74);
       ctx.textAlign = "left";
+    }
+    if (state.damageFlashRemaining > 0) {
+      ctx.fillStyle = `rgba(255, 70, 64, ${state.damageFlashRemaining * .16})`;
+      ctx.fillRect(0, 0, width, height);
     }
     drawAimCursor(width, height, time);
   }
