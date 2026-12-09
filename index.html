@@ -18,12 +18,17 @@
     </header>
 
     <section class="game-frame" aria-label="Vacuum Pulse game">
-      <canvas id="gameCanvas" aria-label="Dark laboratory chamber. Aim with your mouse and scan for hidden heat sources."></canvas>
+      <canvas id="gameCanvas" tabindex="0" aria-label="Interactive laboratory chamber. Move and aim the bolometer with the keyboard or mouse; hold Space to scan."></canvas>
 
       <section id="hud" class="hud" aria-live="polite" hidden>
         <div class="hud-card"><span class="hud-label">CHAMBER</span><strong id="hudLevel">01 / 05</strong><small id="hudTitle">SENSOR TRAINING</small></div>
         <div class="hud-card hud-score"><span class="hud-label">SPECTRUM SCORE</span><strong id="hudScore">000000</strong></div>
         <div class="hud-card"><span class="hud-label">TIME REMAINING</span><strong id="hudTimer">01:30</strong></div>
+        <div class="hud-card sensor-readout-card">
+          <span class="hud-label">PLAYER SENSOR</span>
+          <strong id="hudSensorStatus" class="sensor-status">IDLE</strong>
+          <small><span id="hudSensorAngle">ANGLE 000°</span> · <span id="hudSensorPosition">X 28% Y 57%</span></small>
+        </div>
         <div class="hud-card temperature-card">
           <div class="temperature-heading"><span class="hud-label">SENSOR TEMP</span><strong id="hudTemperature">22°C</strong></div>
           <div class="temperature-track"><span id="temperatureFill"></span></div>
@@ -48,7 +53,7 @@
           <button id="howToPlayButton" class="secondary-button" type="button">HOW TO PLAY</button>
           <button id="settingsButton" class="secondary-button" type="button">SETTINGS</button>
         </div>
-        <div class="control-hint"><span class="keycap">WASD / MOUSE</span> AIM <span class="hint-divider">/</span> <span class="keycap">SPACE / HOLD</span> SCAN</div>
+        <div class="control-hint"><span class="keycap">WASD / ARROWS</span> MOVE <span class="hint-divider">/</span> <span class="keycap">MOUSE / Q E</span> AIM <span class="hint-divider">/</span> <span class="keycap">SPACE</span> SCAN</div>
       </section>
 
       <section id="levelSelect" class="screen-panel level-panel" hidden>
@@ -65,7 +70,7 @@
         <div class="instruction-list">
           <details class="instruction-card" open>
             <summary><span>01</span> Aim the bolometer</summary>
-            <p>Move your mouse to point the tungsten-glow bolometer. You can also aim with WASD or the arrow keys.</p>
+            <p>Move the bolometer with WASD or the arrow keys. Aim toward the cursor with your mouse, or rotate with Q and E. Mouse movement and keyboard rotation switch aiming modes independently of movement.</p>
           </details>
           <details class="instruction-card">
             <summary><span>02</span> Activate the sensor</summary>

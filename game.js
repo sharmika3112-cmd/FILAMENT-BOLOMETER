@@ -31,6 +31,69 @@
     { layout: "reactor", background: ["#0c1924", "#080d17"], glow: "rgba(40, 161, 168, .23)", accent: "#70f3dd", secondary: "#58aaff", warm: "#ffb36b", warning: "#ff7864", particles: "#8bf8e4" }
   ];
 
+  class Sensor {
+    constructor(x, y) {
+      this.width = 54;
+      this.height = 30;
+      this.rotationSpeed = 2.6;
+      this.moveSpeed = 340;
+      this.detectionRange = .72;
+      this.detectionBeamLength = 0;
+      this.reset(x, y);
+    }
+
+    reset(x, y) {
+      this.x = x;
+      this.y = y;
+      this.angle = -.3;
+      this.active = false;
+      this.temperature = 22;
+      this.gain = false;
+      this.aimMode = "mouse";
+    }
+
+    resize(width, height) {
+      if (!width || !height) return;
+      const size = Math.max(42, Math.min(64, Math.min(width, height) * .095));
+      this.width = size;
+      this.height = size * .54;
+      this.detectionBeamLength = Math.min(width, height) * this.detectionRange;
+      this.keepInBounds(width, height);
+    }
+
+    keepInBounds(width, height) {
+      if (!width || !height) return;
+      const marginX = Math.max(.045, this.width * .55 / width);
+      const marginY = Math.max(.18, this.height * .6 / height);
+      this.x = Math.max(marginX, Math.min(1 - marginX, this.x));
+      this.y = Math.max(marginY, Math.min(.78, this.y));
+    }
+
+    update(dt, keys, pointer, width, height) {
+      if (!width || !height) return;
+      const horizontal = Number(keys.has("d") || keys.has("ArrowRight"))
+        - Number(keys.has("a") || keys.has("ArrowLeft"));
+      const vertical = Number(keys.has("s") || keys.has("ArrowDown"))
+        - Number(keys.has("w") || keys.has("ArrowUp"));
+      this.x += horizontal * this.moveSpeed * dt / width;
+      this.y += vertical * this.moveSpeed * dt / height;
+      this.keepInBounds(width, height);
+
+      const rotation = Number(keys.has("e")) - Number(keys.has("q"));
+      if (rotation) {
+        this.aimMode = "keyboard";
+        this.angle += rotation * this.rotationSpeed * dt;
+      } else if (this.aimMode === "mouse" && pointer.inside) {
+        const sensorX = this.x * width;
+        const sensorY = this.y * height;
+        const targetAngle = Math.atan2(pointer.y - sensorY, pointer.x - sensorX);
+        const difference = Math.atan2(Math.sin(targetAngle - this.angle), Math.cos(targetAngle - this.angle));
+        this.angle += difference * Math.min(1, dt * 10);
+      }
+      this.angle = Math.atan2(Math.sin(this.angle), Math.cos(this.angle));
+    }
+  }
+
   const canvas = document.querySelector("#gameCanvas");
   const ctx = canvas.getContext("2d");
   const settings = loadSettings();
@@ -40,6 +103,9 @@
     hudTitle: document.querySelector("#hudTitle"),
     hudScore: document.querySelector("#hudScore"),
     hudTimer: document.querySelector("#hudTimer"),
+    hudSensorStatus: document.querySelector("#hudSensorStatus"),
+    hudSensorAngle: document.querySelector("#hudSensorAngle"),
+    hudSensorPosition: document.querySelector("#hudSensorPosition"),
     hudTemperature: document.querySelector("#hudTemperature"),
     temperatureFill: document.querySelector("#temperatureFill"),
     pulseReadout: document.querySelector(".pulse-readout"),
@@ -72,14 +138,14 @@
     lastFrame: 0,
     beatFlash: 0,
     pulseCount: 0,
-    sensor: { x: 0, y: 0, angle: -0.5, active: false, temperature: 22, gain: false },
+    sensor: new Sensor(0, 0),
     sources: [],
     mappedSources: 0,
     anodes: [],
     switches: [],
     emp: { active: false, nextAt: 0, remaining: 0, lastSwitch: null },
     keys: new Set(),
-    pointer: { x: 0, y: 0, inside: false },
+    pointer: { x: 0, y: 0, clientX: 0, clientY: 0, inside: false },
     dimensions: { width: 0, height: 0, dpr: 1 }
   };
 
@@ -188,7 +254,9 @@
     state.score = 0;
     state.remaining = level.duration;
     state.elapsed = 0;
-    state.sensor = { x: 0.28, y: 0.57, angle: -0.3, active: false, temperature: 22, gain: false };
+    state.sensor.reset(0.28, 0.57);
+    state.pointer.inside = false;
+    state.keys.clear();
     createLevelSystems(level);
     setScreen(GAME_STATES.PLAYING);
     renderLevelList();
@@ -239,6 +307,11 @@
     elements.hudScore.textContent = String(state.score).padStart(6, "0");
     const seconds = Math.max(0, Math.ceil(state.remaining));
     elements.hudTimer.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+    const angle = Math.round(((state.sensor.angle * 180 / Math.PI) % 360 + 360) % 360);
+    elements.hudSensorStatus.textContent = state.sensor.active ? "ACTIVE" : "IDLE";
+    elements.hudSensorStatus.classList.toggle("is-active", state.sensor.active);
+    elements.hudSensorAngle.textContent = `ANGLE ${String(angle).padStart(3, "0")}°`;
+    elements.hudSensorPosition.textContent = `X ${Math.round(state.sensor.x * 100)}% Y ${Math.round(state.sensor.y * 100)}%`;
     elements.hudTemperature.textContent = `${Math.round(state.sensor.temperature)}°C`;
     const heat = Math.max(0, Math.min(100, (state.sensor.temperature - 20) / 0.8));
     elements.temperatureFill.style.width = `${heat}%`;
@@ -295,20 +368,7 @@
   }
 
   function updatePointerAim() {
-    if (!state.pointer.inside) return;
-    state.sensor.angle = Math.atan2(state.pointer.y - state.sensor.y * state.dimensions.height, state.pointer.x - state.sensor.x * state.dimensions.width);
-  }
-
-  function aimFromKeys(dt) {
-    const horizontal = Number(state.keys.has("ArrowRight") || state.keys.has("d"))
-      - Number(state.keys.has("ArrowLeft") || state.keys.has("a"));
-    const vertical = Number(state.keys.has("ArrowDown") || state.keys.has("s"))
-      - Number(state.keys.has("ArrowUp") || state.keys.has("w"));
-    if (horizontal || vertical) {
-      state.sensor.angle = Math.atan2(vertical, horizontal);
-      state.pointer.inside = false;
-    }
-    if (dt === 0) return;
+    state.sensor.aimMode = "mouse";
   }
 
   function pulseScan() {
@@ -326,7 +386,7 @@
       const dy = source.y * height - sy;
       const sourceAngle = Math.atan2(dy, dx);
       const distance = Math.hypot(dx, dy);
-      if (Math.abs(angleDifference(sourceAngle, state.sensor.angle)) < 0.105 && distance < Math.min(width, height) * 0.72) {
+      if (Math.abs(angleDifference(sourceAngle, state.sensor.angle)) < 0.105 && distance < state.sensor.detectionBeamLength) {
         source.progress += 1;
         if (source.progress >= 3) {
           source.mapped = true;
@@ -365,8 +425,8 @@
       }
     }
 
-    aimFromKeys(dt);
     const sensor = state.sensor;
+    sensor.update(dt, state.keys, state.pointer, state.dimensions.width, state.dimensions.height);
     if (sensor.active && !state.emp.active) {
       sensor.temperature += 13 * dt;
       if (state.switches[0] && state.switches[0].active) sensor.temperature -= 8 * dt;
@@ -400,6 +460,11 @@
     canvas.width = Math.round(rect.width * dpr);
     canvas.height = Math.round(rect.height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    state.sensor.resize(rect.width, rect.height);
+    if (state.pointer.inside) {
+      state.pointer.x = state.pointer.clientX - rect.left;
+      state.pointer.y = state.pointer.clientY - rect.top;
+    }
   }
 
   function drawBackground(width, height, time) {
@@ -860,7 +925,7 @@
       ctx.textAlign = "left";
     });
 
-    drawSensor(width, height);
+    drawSensor(width, height, time);
     if (state.emp.active) {
       ctx.fillStyle = "rgba(94, 144, 255, .13)";
       ctx.fillRect(0, 0, width, height);
@@ -872,43 +937,145 @@
     }
   }
 
-  function drawSensor(width, height) {
+  function drawDetectionBeam(x, y, angle, time) {
     const sensor = state.sensor;
-    const x = sensor.x * width;
-    const y = sensor.y * height;
-    const beamLength = Math.min(width, height) * .7;
-    const endX = x + Math.cos(sensor.angle) * beamLength;
-    const endY = y + Math.sin(sensor.angle) * beamLength;
+    if (!sensor.active || state.emp.active) return;
+    const beamLength = sensor.detectionBeamLength;
+    const endX = x + Math.cos(angle) * beamLength;
+    const endY = y + Math.sin(angle) * beamLength;
+    const pulse = .65 + (Math.sin(time * 5) + 1) * .14;
+    const beamWidth = 12 + Math.sin(time * 3.5) * 2;
+    const normalX = -Math.sin(angle);
+    const normalY = Math.cos(angle);
 
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(endX, endY);
-    ctx.strokeStyle = sensor.active && !state.emp.active ? "rgba(98, 244, 227, .76)" : "rgba(98, 244, 227, .22)";
-    ctx.lineWidth = sensor.active ? 2 : 1;
-    ctx.shadowColor = "#62f4e3";
-    ctx.shadowBlur = sensor.active ? 14 : 4;
-    ctx.stroke();
-    if (sensor.active && !state.emp.active) {
-      ctx.beginPath();
-      ctx.arc(x, y, beamLength, sensor.angle - .025, sensor.angle + .025);
-      ctx.closePath();
-      ctx.fillStyle = "rgba(98, 244, 227, .035)";
-      ctx.fill();
-    }
-    ctx.restore();
+    ctx.lineTo(endX + normalX * beamWidth, endY + normalY * beamWidth);
+    ctx.lineTo(endX - normalX * beamWidth, endY - normalY * beamWidth);
+    ctx.closePath();
+    const cone = ctx.createLinearGradient(x, y, endX, endY);
+    cone.addColorStop(0, "rgba(98, 244, 227, .13)");
+    cone.addColorStop(.72, "rgba(72, 196, 220, .045)");
+    cone.addColorStop(1, "rgba(255, 154, 87, .015)");
+    ctx.fillStyle = cone;
+    ctx.fill();
 
     ctx.beginPath();
-    ctx.arc(x, y, 12, 0, Math.PI * 2);
-    ctx.fillStyle = "#0a1920";
-    ctx.fill();
-    ctx.strokeStyle = sensor.active ? "#62f4e3" : "rgba(160, 204, 207, .7)";
-    ctx.lineWidth = 2;
+    ctx.moveTo(x, y);
+    ctx.lineTo(endX, endY);
+    ctx.strokeStyle = "rgba(255, 154, 87, .46)";
+    ctx.lineWidth = 5;
+    ctx.shadowColor = "#ff9a57";
+    ctx.shadowBlur = 9;
     ctx.stroke();
+    ctx.strokeStyle = `rgba(98, 244, 227, ${pulse})`;
+    ctx.lineWidth = 2;
+    ctx.shadowColor = "#62f4e3";
+    ctx.shadowBlur = 16;
+    ctx.stroke();
+
+    ctx.setLineDash([3, 10]);
+    ctx.lineDashOffset = -time * 48;
     ctx.beginPath();
-    ctx.arc(x, y, 3, 0, Math.PI * 2);
-    ctx.fillStyle = sensor.active ? "#62f4e3" : "#b7cdcc";
+    ctx.moveTo(x, y);
+    ctx.lineTo(endX, endY);
+    ctx.strokeStyle = "rgba(198, 255, 247, .82)";
+    ctx.lineWidth = 1;
+    ctx.shadowBlur = 0;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const endpoint = 4 + (Math.sin(time * 6) + 1) * 2.5;
+    ctx.beginPath();
+    ctx.arc(endX, endY, endpoint, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(255, 154, 87, .8)";
+    ctx.lineWidth = 1;
+    ctx.shadowColor = "#ff9a57";
+    ctx.shadowBlur = 12;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSensor(width, height, time) {
+    const sensor = state.sensor;
+    const centerX = sensor.x * width;
+    const centerY = sensor.y * height;
+    const directionX = Math.cos(sensor.angle);
+    const directionY = Math.sin(sensor.angle);
+    const lensX = centerX + directionX * sensor.width * .55;
+    const lensY = centerY + directionY * sensor.width * .55;
+    const glowPulse = .72 + (Math.sin(time * 3.4) + 1) * .14;
+
+    drawDetectionBeam(lensX, lensY, sensor.angle, time);
+    ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.rotate(sensor.angle);
+    const bodyWidth = sensor.width;
+    const bodyHeight = sensor.height;
+
+    const metal = ctx.createLinearGradient(0, -bodyHeight / 2, 0, bodyHeight / 2);
+    metal.addColorStop(0, "#70868e");
+    metal.addColorStop(.22, "#243a45");
+    metal.addColorStop(.55, "#111f29");
+    metal.addColorStop(1, "#526a74");
+    ctx.beginPath();
+    ctx.roundRect(-bodyWidth * .55, -bodyHeight / 2, bodyWidth * .86, bodyHeight, bodyHeight * .25);
+    ctx.fillStyle = metal;
     ctx.fill();
+    ctx.strokeStyle = "rgba(180, 218, 222, .68)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(5, 14, 20, .84)";
+    ctx.fillRect(-bodyWidth * .3, -bodyHeight * .3, bodyWidth * .35, bodyHeight * .6);
+    ctx.strokeStyle = "rgba(122, 160, 169, .6)";
+    ctx.strokeRect(-bodyWidth * .3, -bodyHeight * .3, bodyWidth * .35, bodyHeight * .6);
+    ctx.beginPath();
+    ctx.moveTo(-bodyWidth * .18, -bodyHeight * .22);
+    ctx.lineTo(-bodyWidth * .04, 0);
+    ctx.lineTo(-bodyWidth * .18, bodyHeight * .22);
+    ctx.strokeStyle = sensor.active ? "#ff9a57" : "rgba(255, 154, 87, .72)";
+    ctx.lineWidth = 1.6;
+    ctx.shadowColor = "#ff9a57";
+    ctx.shadowBlur = sensor.active ? 9 : 4;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    for (let index = 0; index < 3; index += 1) {
+      ctx.beginPath();
+      ctx.arc(-bodyWidth * .42 + index * 4, bodyHeight * .35, 1.1, 0, Math.PI * 2);
+      ctx.fillStyle = index === Math.floor(time * 3) % 3 ? "#62f4e3" : "rgba(98, 244, 227, .26)";
+      ctx.shadowColor = "#62f4e3";
+      ctx.shadowBlur = sensor.active ? 7 : 2;
+      ctx.fill();
+    }
+
+    const lensRadius = bodyHeight * .39;
+    const lensGlow = ctx.createRadialGradient(bodyWidth * .34, 0, 1, bodyWidth * .34, 0, lensRadius * 2.4);
+    lensGlow.addColorStop(0, `rgba(98, 244, 227, ${sensor.active ? .9 : .5})`);
+    lensGlow.addColorStop(.45, "rgba(49, 171, 196, .6)");
+    lensGlow.addColorStop(1, "rgba(35, 117, 153, 0)");
+    ctx.fillStyle = lensGlow;
+    ctx.beginPath();
+    ctx.arc(bodyWidth * .34, 0, lensRadius * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(bodyWidth * .34, 0, lensRadius, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(102, 248, 239, .72)";
+    ctx.fill();
+    ctx.strokeStyle = "#b4fff7";
+    ctx.lineWidth = 1.3;
+    ctx.shadowColor = "#62f4e3";
+    ctx.shadowBlur = sensor.active ? 15 : 8 * glowPulse;
+    ctx.stroke();
+
+    ctx.fillStyle = "#d9fff8";
+    ctx.globalAlpha = .7 + Math.sin(time * 7) * .2;
+    ctx.beginPath();
+    ctx.arc(bodyWidth * .37, -lensRadius * .25, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function render(timestamp) {
@@ -934,6 +1101,8 @@
 
   function setPointer(event) {
     const rect = canvas.getBoundingClientRect();
+    state.pointer.clientX = event.clientX;
+    state.pointer.clientY = event.clientY;
     state.pointer.x = event.clientX - rect.left;
     state.pointer.y = event.clientY - rect.top;
     state.pointer.inside = true;
@@ -967,6 +1136,7 @@
   });
   document.querySelector("#pauseButton").addEventListener("click", () => {
     state.sensor.active = false;
+    updateHud();
     setScreen(GAME_STATES.PAUSED);
   });
   document.querySelector("#resumeButton").addEventListener("click", () => setScreen(GAME_STATES.PLAYING));
@@ -997,6 +1167,7 @@
     if (event.key === "Escape") {
       if (state.screen === GAME_STATES.PLAYING) {
         state.sensor.active = false;
+        updateHud();
         setScreen(GAME_STATES.PAUSED);
       } else if (state.screen === GAME_STATES.PAUSED) {
         setScreen(GAME_STATES.PLAYING);

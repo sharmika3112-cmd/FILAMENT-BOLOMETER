@@ -119,6 +119,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   backdrop-filter: blur(12px);
 }
 .hud-card { display: flex; min-width: 82px; flex-direction: column; gap: 4px; }
+.sensor-readout-card { min-width: 154px; }
+.sensor-status { color: #a4b8bc !important; }
+.sensor-status.is-active { color: var(--cyan) !important; text-shadow: 0 0 10px rgba(98, 244, 227, .55); }
+.sensor-readout-card small { white-space: nowrap; }
 .hud-label, .temperature-card small {
   color: #778d95;
   font-family: "DM Mono", monospace;
@@ -363,6 +367,18 @@ h2 { font-size: clamp(40px, 5vw, 58px); }
   .game-frame { height: min(720px, calc(100svh - 110px)); min-height: 570px; }
   .hud { top: 12px; right: 12px; left: 12px; gap: 10px; padding: 9px; }
   .hud-card { min-width: 60px; }
+  .sensor-readout-card {
+    position: absolute;
+    top: 78px;
+    left: 0;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid rgba(98, 244, 227, .22);
+    background: rgba(4, 12, 18, .8);
+    pointer-events: none;
+  }
+  .sensor-readout-card strong { font-size: 11px; }
+  .sensor-readout-card small { font-size: 7px; }
   .hud-label { font-size: 7px; }
   .hud-card strong { font-size: 12px; }
   .hud-card small { font-size: 7px; }
