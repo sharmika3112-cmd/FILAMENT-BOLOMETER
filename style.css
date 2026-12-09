@@ -250,6 +250,28 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 #rhythmFeedback.is-good { color: #ffc08c; text-shadow: 0 0 8px rgba(255, 154, 87, .28); }
 #rhythmFeedback.is-miss { color: #ff8175; text-shadow: 0 0 8px rgba(255, 90, 78, .32); }
 #rhythmMultiplier { color: var(--orange); font-size: 8px; }
+.target-readout {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 5px 8px;
+  padding: 6px 0;
+  border-top: 1px solid rgba(123, 169, 176, .15);
+  color: #81979b;
+  font-size: 7px;
+  letter-spacing: .04em;
+}
+.target-readout strong { color: #d7e8e7; font-size: 8px; font-weight: 500; }
+.target-readout small {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: #8da3a8;
+  font-size: 6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.target-readout small.is-detected { color: var(--cyan); }
+.target-readout small.is-complete { color: var(--orange); }
 .rhythm-stats { padding-top: 7px; border-top: 1px solid rgba(123, 169, 176, .15); color: #81979b; font-size: 7px; letter-spacing: .025em; }
 #rhythmScore { color: var(--cyan); }
 .rhythm-combo { color: #b7c9c9; }

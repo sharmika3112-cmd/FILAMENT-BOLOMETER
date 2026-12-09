@@ -125,9 +125,10 @@
     }
 
     addProgress(quality = "GOOD") {
-      if (this.mapped || quality === "MISS") return false;
+      if (this.mapped || (quality !== "PERFECT" && quality !== "GOOD")) return false;
       this.revealed = true;
-      this.progress = Math.min(this.requiredProgress, this.progress + 1);
+      this.lastQuality = quality;
+      this.progress = Math.min(this.requiredProgress, this.progress + (quality === "PERFECT" ? 2 : 1));
       this.flashRemaining = 0.65;
       return this.progress >= this.requiredProgress && (this.mapped = true);
     }
@@ -293,6 +294,8 @@
     rhythmScore: document.querySelector("#rhythmScore"),
     rhythmCombo: document.querySelector("#rhythmCombo"),
     rhythmBestCombo: document.querySelector("#rhythmBestCombo"),
+    hudTargets: document.querySelector("#hudTargets"),
+    hudDetectionStatus: document.querySelector("#hudDetectionStatus"),
     controlsGuide: document.querySelector("#controlsGuide"),
     touchActivateButton: document.querySelector("#touchActivateButton"),
     controlMove: document.querySelector("#controlMove"),
@@ -322,6 +325,7 @@
     environmentLevelIndex: 0,
     unlockedLevel: loadProgress(),
     score: 0,
+    detectionStatus: "AIM AT A SIGNATURE",
     remaining: LEVELS[0].duration,
     elapsed: 0,
     lastFrame: 0,
@@ -338,7 +342,7 @@
   };
 
   const rhythmManager = new RhythmManager(() => {
-    pulseScan();
+    triggerPulseFeedback();
   });
 
   class InputManager {
@@ -413,7 +417,10 @@
       else this.activationSources.delete(source);
       state.sensor.active = this.activationSources.size > 0 && state.screen === GAME_STATES.PLAYING;
       elements.touchActivateButton.setAttribute("aria-pressed", String(state.sensor.active));
-      if (!wasActive && state.sensor.active) rhythmManager.recordActivation();
+      if (!wasActive && state.sensor.active) {
+        const timingResult = rhythmManager.recordActivation();
+        scanHeatSources(timingResult.result);
+      }
       if (wasActive !== state.sensor.active) updateHud();
     }
 
@@ -631,6 +638,7 @@
       { id: "GAIN", x: 0.88, y: 0.81, locked: false, active: false }
     ];
     state.mappedSources = 0;
+    state.detectionStatus = "AIM AT A SIGNATURE";
     state.beatFlash = 0;
     state.emp = { active: false, nextAt: level.empEnabled ? 12 : Infinity, remaining: 0, lastSwitch: null };
   }
@@ -719,6 +727,13 @@
     elements.rhythmHits.textContent = `HITS ${String(rhythmManager.successfulActivations).padStart(2, "0")}`;
     elements.rhythmMisses.textContent = `MISSES ${String(rhythmManager.missedBeats).padStart(2, "0")}`;
     elements.rhythmAccuracy.textContent = `ACC ${rhythmManager.getAccuracy()}%`;
+    if (rhythmManager.lastResult === "MISS" && rhythmManager.lastOffsetMs === null) {
+      state.detectionStatus = "MISSED PULSE · NO PROGRESS";
+    }
+    elements.hudTargets.textContent = `${String(state.mappedSources).padStart(2, "0")} / ${String(state.sources.length).padStart(2, "0")}`;
+    elements.hudDetectionStatus.textContent = state.detectionStatus;
+    elements.hudDetectionStatus.classList.toggle("is-detected", state.mappedSources > 0 && state.mappedSources < state.sources.length);
+    elements.hudDetectionStatus.classList.toggle("is-complete", state.sources.length > 0 && state.mappedSources === state.sources.length);
     const feedback = rhythmManager.lastResult
       ? rhythmManager.lastResult === "MISS" && rhythmManager.lastOffsetMs === null
         ? "MISS · NO HIT · +0"
@@ -772,6 +787,39 @@
     return Math.atan2(Math.sin(a - b), Math.cos(a - b));
   }
 
+  function scanHeatSources(quality) {
+    if (quality === "MISS") {
+      state.detectionStatus = "TIMING MISS · NO PROGRESS";
+      return;
+    }
+    if (state.emp.active) {
+      state.detectionStatus = "EMP INTERFERENCE · NO PROGRESS";
+      return;
+    }
+
+    const width = state.dimensions.width;
+    const height = state.dimensions.height;
+    const source = state.sources.find((candidate) => !candidate.mapped
+      && candidate.isInBeam(state.sensor, width, height));
+    if (!source) {
+      const alreadyMapped = state.sources.some((candidate) => candidate.mapped
+        && candidate.isInBeam(state.sensor, width, height));
+      state.detectionStatus = alreadyMapped ? "TARGET ALREADY MAPPED" : "NO SIGNATURE IN BEAM";
+      return;
+    }
+
+    const mapped = source.addProgress(quality);
+    if (mapped) {
+      state.mappedSources += 1;
+      state.score += state.sensor.gain ? 1500 : 1000;
+      state.detectionStatus = "HEAT SIGNATURE MAPPED";
+      if (state.mappedSources === state.sources.length) finishLevel();
+    } else {
+      state.score += state.sensor.gain ? 150 : 100;
+      state.detectionStatus = `${quality} LOCK · ${source.progress}/${source.requiredProgress} PROGRESS`;
+    }
+  }
+
   function activateSwitch(key) {
     if (state.screen !== GAME_STATES.PLAYING || state.emp.active) return;
     const labSwitch = state.switches[Number(key) - 1];
@@ -787,25 +835,8 @@
     if (labSwitch.id === "GAIN") state.sensor.gain = labSwitch.active;
   }
 
-  function pulseScan() {
+  function triggerPulseFeedback() {
     state.beatFlash = 0.55;
-    if (!state.sensor.active || state.emp.active) return;
-    const width = state.dimensions.width;
-    const height = state.dimensions.height;
-
-    for (const source of state.sources) {
-      if (source.mapped) continue;
-      if (source.isInBeam(state.sensor, width, height)) {
-        const mapped = source.addProgress();
-        if (mapped) {
-          state.mappedSources += 1;
-          state.score += state.sensor.gain ? 1500 : 1000;
-          if (state.mappedSources === state.sources.length) finishLevel();
-        } else {
-          state.score += state.sensor.gain ? 150 : 100;
-        }
-      }
-    }
   }
 
   function update(dt) {
