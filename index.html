@@ -88,6 +88,7 @@
         <span id="controlActivate">SPACE / CLICK · ACTIVATE</span>
         <span id="controlRotate">Q / E · ROTATE</span>
         <span id="controlPause">ESC · PAUSE</span>
+        <span id="controlRestart">R · RESTART</span>
       </div>
       <section id="trainingTutorial" class="training-tutorial" role="region" aria-label="Sensor training tutorial" aria-live="polite" hidden>
         <div class="tutorial-heading"><span>FIELD BRIEF</span><small id="tutorialProgress">01 / 04</small></div>
@@ -128,7 +129,7 @@
         <div class="instruction-list">
           <details class="instruction-card" open>
             <summary><span>01</span> Aim the bolometer</summary>
-            <p>Move the bolometer with WASD or the arrow keys. Aim toward the cursor with your mouse, or rotate with Q and E. Mouse movement and keyboard rotation switch aiming modes independently of movement.</p>
+            <p>Move the bolometer with WASD or the arrow keys. Aim toward the cursor with your mouse, or rotate with Q and E. Press ESC to pause or resume and R to restart the current chamber.</p>
           </details>
           <details class="instruction-card">
             <summary><span>02</span> Activate the sensor</summary>
@@ -144,7 +145,7 @@
           </details>
           <details class="instruction-card">
             <summary><span>05</span> Protect glass anodes</summary>
-            <p>Scanning raises sensor temperature, especially near glass anodes. Release the sensor to cool, or activate COOLING with 1.</p>
+            <p>Scanning raises sensor temperature, especially near glass anodes. Release the sensor to cool, use COOLING with 1, or engage GAIN with 2 for higher scan rewards.</p>
           </details>
           <details class="instruction-card">
             <summary><span>06</span> Ride out EMP pulses</summary>
@@ -175,7 +176,11 @@
             <label for="volumeSlider"><strong>MASTER VOLUME</strong><small id="volumeValue">70%</small></label>
             <input id="volumeSlider" type="range" min="0" max="100" step="1" value="70">
           </div>
-          <p class="settings-note">Audio preferences are ready for the game audio system.</p>
+          <div class="setting-row">
+            <div><strong>CAMPAIGN PROGRESS</strong><small>Reset unlocked levels and score records</small></div>
+            <button id="resetProgressButton" class="reset-progress-button" type="button">RESET</button>
+          </div>
+          <p class="settings-note" role="status" aria-live="polite">Generated laboratory audio and preferences are saved on this device.</p>
         </div>
         <button id="backFromSettings" class="text-button" type="button">← BACK TO MAIN MENU</button>
       </section>
@@ -193,10 +198,11 @@
         <h2 id="resultTitle">SPECTRUM<br><span>MAPPED</span></h2>
         <p id="resultCopy" class="panel-copy">Heat signature confirmed.</p>
         <button id="resultPrimary" class="primary-button" type="button">CONTINUE <span>↗</span></button>
+        <button id="resultReplayButton" class="text-button" type="button" hidden>REPLAY CHAMBER</button>
         <button id="resultMenuButton" class="text-button" type="button">RETURN TO MAIN MENU</button>
       </section>
 
-      <div class="frame-caption"><span>VACUUM CHAMBER · 01</span><span>FIELD UNIT 07 <i>●</i></span></div>
+      <div class="frame-caption"><span id="frameChamber">VACUUM CHAMBER · 01</span><span>FIELD UNIT 07 <i>●</i></span></div>
     </section>
 
     <footer class="footer">

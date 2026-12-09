@@ -426,7 +426,7 @@
       this.elapsed = 0;
       this.beatCount = 0;
       this.patternIndex = 0;
-      this.nextBeatAt = 0;
+      this.nextBeatAt = config.intervalsMs[0] / 1000;
       this.beatTimes = [];
       this.judgedBeats = new Set();
       this.missedBeatNumbers = new Set();
@@ -522,7 +522,7 @@
     }
 
     getProgress() {
-      if (!this.beatTimes.length) return 1;
+      if (!this.beatTimes.length) return Math.max(0, Math.min(1, this.elapsed / this.nextBeatAt));
       const previousBeat = this.beatTimes[this.beatTimes.length - 1].time;
       const interval = this.nextBeatAt - previousBeat;
       return Math.max(0, Math.min(1, (this.elapsed - previousBeat) / interval));
@@ -594,23 +594,28 @@
     constructor() {
       this.context = null;
       this.failed = false;
+      this.musicVoices = [];
     }
 
     unlock() {
-      if (this.context || this.failed) return;
-      const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextConstructor) return;
-      try {
-        this.context = new AudioContextConstructor();
-        if (this.context.state === "suspended") {
-          this.context.resume().catch((error) => {
-            console.warn("Unable to resume optional game audio.", error);
-          });
+      if (this.failed) return;
+      if (!this.context) {
+        const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextConstructor) {
+          this.failed = true;
+          return;
         }
-      } catch (error) {
-        this.failed = true;
-        console.warn("Optional game audio is unavailable.", error);
+        try {
+          this.context = new AudioContextConstructor();
+        } catch (error) {
+          this.failed = true;
+          console.warn("Optional game audio is unavailable.", error);
+          return;
+        }
       }
+      if (this.context.state === "suspended") this.context.resume().catch((error) => {
+        console.warn("Unable to resume optional game audio.", error);
+      });
     }
 
     playTone(frequency, duration, offset = 0) {
@@ -630,13 +635,97 @@
         oscillator.start(startAt);
         oscillator.stop(startAt + duration);
       } catch (error) {
+        this.failed = true;
+        this.stopMusic();
         console.warn("Unable to play optional game audio.", error);
       }
+    }
+
+    playTimingResult(result) {
+      const cues = {
+        PERFECT: [[880, .1], [1175, .15, .09]],
+        GOOD: [[660, .14]],
+        MISS: [[220, .18]]
+      };
+      (cues[result] || []).forEach(([frequency, duration, offset]) => {
+        this.playTone(frequency, duration, offset || 0);
+      });
+    }
+
+    playEvent(event) {
+      const cues = {
+        scan: [[520, .08]],
+        discovery: [[523, .12], [784, .2, .12]],
+        overheat: [[196, .2], [164, .28, .18]],
+        damage: [[150, .18]],
+        levelComplete: [[660, .12], [880, .24, .12]],
+        victory: [[523, .12], [659, .12, .13], [784, .3, .26]],
+        failure: [[330, .14], [220, .28, .16]]
+      };
+      (cues[event] || []).forEach(([frequency, duration, offset]) => {
+        this.playTone(frequency, duration, offset || 0);
+      });
     }
 
     playEmpWarning() {
       this.playTone(680, .12);
       this.playTone(920, .12, .16);
+    }
+
+    syncMusic(playing) {
+      const shouldPlay = playing && settings.musicEnabled && settings.masterVolume > 0;
+      if (!shouldPlay) {
+        this.stopMusic();
+        return;
+      }
+      this.unlock();
+      if (!this.context || this.failed) return;
+      if (this.context.state !== "running") {
+        this.context.resume().then(() => this.syncMusic(playing)).catch((error) => {
+          console.warn("Unable to resume optional laboratory music.", error);
+        });
+        return;
+      }
+      if (this.musicVoices.length) {
+        this.musicVoices.forEach(({ volume }) => {
+          volume.gain.setTargetAtTime(settings.masterVolume / 100 * .012,
+            this.context.currentTime, .05);
+        });
+        return;
+      }
+
+      try {
+        [110, 164.81, 220].forEach((frequency, index) => {
+          const oscillator = this.context.createOscillator();
+          const volume = this.context.createGain();
+          oscillator.type = index === 1 ? "triangle" : "sine";
+          oscillator.frequency.value = frequency;
+          volume.gain.value = settings.masterVolume / 100 * .012;
+          oscillator.connect(volume);
+          volume.connect(this.context.destination);
+          oscillator.start();
+          this.musicVoices.push({ oscillator, volume });
+        });
+      } catch (error) {
+        this.failed = true;
+        this.stopMusic();
+        console.warn("Unable to start optional laboratory music.", error);
+      }
+    }
+
+    stopMusic() {
+      if (!this.context || !this.musicVoices.length) return;
+      const stopAt = this.context.currentTime + .3;
+      const voices = this.musicVoices;
+      this.musicVoices = [];
+      voices.forEach(({ oscillator, volume }) => {
+        try {
+          volume.gain.setTargetAtTime(0, this.context.currentTime, .06);
+          oscillator.stop(stopAt);
+        } catch (error) {
+          console.warn("Unable to stop optional laboratory music cleanly.", error);
+        }
+      });
     }
   }
 
@@ -649,6 +738,7 @@
     hud: document.querySelector("#hud"),
     hudLevel: document.querySelector("#hudLevel"),
     hudTitle: document.querySelector("#hudTitle"),
+    frameChamber: document.querySelector("#frameChamber"),
     hudScore: document.querySelector("#hudScore"),
     hudTimer: document.querySelector("#hudTimer"),
     hudSensorStatus: document.querySelector("#hudSensorStatus"),
@@ -699,12 +789,15 @@
     effectsToggle: document.querySelector("#effectsToggle"),
     volumeSlider: document.querySelector("#volumeSlider"),
     volumeValue: document.querySelector("#volumeValue"),
+    resetProgressButton: document.querySelector("#resetProgressButton"),
+    settingsNote: document.querySelector(".settings-note"),
     pauseScreen: document.querySelector("#pauseScreen"),
     resultScreen: document.querySelector("#resultScreen"),
     resultEyebrow: document.querySelector("#resultEyebrow"),
     resultTitle: document.querySelector("#resultTitle"),
     resultCopy: document.querySelector("#resultCopy"),
     resultPrimary: document.querySelector("#resultPrimary"),
+    resultReplayButton: document.querySelector("#resultReplayButton"),
     resultMenuButton: document.querySelector("#resultMenuButton"),
     levelList: document.querySelector("#levelList")
   };
@@ -825,6 +918,7 @@
       elements.touchActivateButton.setAttribute("aria-pressed", String(state.sensor.active));
       if (!wasActive && state.sensor.active) {
         const timingResult = rhythmManager.recordActivation();
+        soundManager.playTimingResult(timingResult.result);
         scanHeatSources(timingResult.result);
       }
       if (wasActive !== state.sensor.active) updateHud();
@@ -893,7 +987,9 @@
         return;
       }
       if (key === "r" && !event.repeat
-        && [GAME_STATES.PLAYING, GAME_STATES.PAUSED, GAME_STATES.LEVEL_COMPLETED, GAME_STATES.GAME_OVER].includes(state.screen)) {
+        && !interactiveControl
+        && [GAME_STATES.PLAYING, GAME_STATES.PAUSED, GAME_STATES.LEVEL_COMPLETED,
+          GAME_STATES.GAME_OVER, GAME_STATES.VICTORY].includes(state.screen)) {
         event.preventDefault();
         this.clearHeld();
         startLevel(state.levelIndex);
@@ -1028,6 +1124,21 @@
     }
   }
 
+  function resetSavedProgress() {
+    if (!window.confirm("Reset all unlocked levels and saved score records? This cannot be undone.")) return;
+    state.unlockedLevel = 1;
+    state.levelResults = {};
+    try {
+      localStorage.setItem(STORAGE_KEY, "1");
+      localStorage.removeItem(RESULTS_STORAGE_KEY);
+      elements.settingsNote.textContent = "Progress reset. Sensor Training is now available.";
+    } catch (error) {
+      console.warn("Unable to reset saved Vacuum Pulse progression.", error);
+      elements.settingsNote.textContent = "Progress reset for this session, but browser storage could not be updated.";
+    }
+    renderLevelList();
+  }
+
   function saveLevelResult(completed) {
     const levelId = LEVELS[state.levelIndex].id;
     const previous = state.levelResults[levelId] || {
@@ -1054,6 +1165,7 @@
 
   function setScreen(next) {
     state.screen = next;
+    soundManager.syncMusic(next === GAME_STATES.PLAYING);
     if (next !== GAME_STATES.LEVEL_SELECT) state.environmentLevelIndex = state.levelIndex;
     elements.gameFrame.classList.toggle("is-playing", next === GAME_STATES.PLAYING);
     elements.controlsGuide.hidden = next !== GAME_STATES.PLAYING;
@@ -1195,6 +1307,7 @@
     const level = LEVELS[state.levelIndex];
     elements.hudLevel.textContent = `0${level.id} / 05`;
     elements.hudTitle.textContent = level.title;
+    elements.frameChamber.textContent = `VACUUM CHAMBER · 0${level.id}`;
     elements.hudScore.textContent = String(state.score + rhythmManager.score).padStart(6, "0");
     elements.hudScore.classList.toggle("is-score-flash", state.scoreFlashRemaining > 0);
     elements.rhythmTotalScore.textContent = `TOTAL ${String(state.score + rhythmManager.score).padStart(6, "0")}`;
@@ -1290,6 +1403,7 @@
     const finalLevel = completedLevel.id === LEVELS.length;
     const result = saveLevelResult(true);
     inputManager.clearHeld();
+    soundManager.playEvent(finalLevel ? "victory" : "levelComplete");
     saveProgress(completedLevel.id + 1);
     setScreen(finalLevel ? GAME_STATES.VICTORY : GAME_STATES.LEVEL_COMPLETED);
     elements.resultEyebrow.innerHTML = finalLevel
@@ -1302,24 +1416,33 @@
     const progressMessage = finalLevel ? "All five chambers complete. Final progress saved."
       : `Level 0${nextLevel.id} unlocked and progress saved.`;
     elements.resultCopy.textContent = `${completedLevel.title} objective complete. Total score ${String(state.score + rhythmManager.score).padStart(6, "0")}; rhythm ${String(rhythmManager.score).padStart(6, "0")}; best combo ${rhythmManager.bestCombo}; accuracy ${rhythmManager.getAccuracy()}%. Personal best ${String(result.bestScore).padStart(6, "0")} · ${result.bestCombo} combo · ${result.bestCoverage}% surveyed · ${result.completions} completions. ${progressMessage}`;
-    elements.resultPrimary.textContent = finalLevel ? "FINAL REPORT" : "CONTINUE TO ARCHIVE";
-    elements.resultPrimary.onclick = () => {
-      renderLevelList();
-      setScreen(GAME_STATES.LEVEL_SELECT);
-    };
-    elements.resultMenuButton.textContent = finalLevel ? "REPLAY FINAL SPECTRUM"
+    elements.resultReplayButton.hidden = false;
+    elements.resultReplayButton.textContent = finalLevel ? "REPLAY FINAL SPECTRUM"
       : completedLevel.id === 1 ? "REPLAY TRAINING" : "REPLAY CHAMBER";
+    if (finalLevel) {
+      elements.resultPrimary.textContent = "VIEW FINAL REPORT";
+      elements.resultPrimary.onclick = () => {
+        renderLevelList();
+        setScreen(GAME_STATES.LEVEL_SELECT);
+      };
+    } else {
+      elements.resultPrimary.textContent = `CONTINUE · LEVEL 0${nextLevel.id}`;
+      elements.resultPrimary.onclick = () => startLevel(state.levelIndex + 1);
+    }
+    elements.resultMenuButton.textContent = "RETURN TO MAIN MENU";
   }
 
   function endGame(reason) {
     const result = saveLevelResult(false);
     inputManager.clearHeld();
+    soundManager.playEvent("failure");
     setScreen(GAME_STATES.GAME_OVER);
     elements.resultEyebrow.innerHTML = '<span class="eyebrow-line"></span> SIGNAL LOST';
     elements.resultTitle.innerHTML = "SCAN<br><span>ABORTED</span>";
     elements.resultCopy.textContent = `${reason} Your current spectrum score was ${String(state.score + rhythmManager.score).padStart(6, "0")}. Personal best ${String(result.bestScore).padStart(6, "0")} · ${result.bestCombo} combo · ${result.bestCoverage}% surveyed.`;
     elements.resultPrimary.innerHTML = 'RETRY CHAMBER <span>↗</span>';
     elements.resultPrimary.onclick = () => startLevel(state.levelIndex);
+    elements.resultReplayButton.hidden = true;
     elements.resultMenuButton.textContent = "RETURN TO MAIN MENU";
   }
 
@@ -1369,9 +1492,11 @@
     state.scoreFlashRemaining = 0.55;
     if (mapped) {
       state.mappedSources += 1;
+      soundManager.playEvent("discovery");
       state.detectionStatus = `HEAT SIGNATURE MAPPED · +${points} PTS`;
       if (state.mappedSources === state.sources.length) finishLevel();
     } else {
+      soundManager.playEvent("scan");
       state.detectionStatus = `${quality} LOCK · ${source.progress}/${source.requiredProgress} · +${points} PTS`;
     }
   }
@@ -1444,6 +1569,7 @@
         sensor.temperature = Math.min(sensor.temperatureConfig.max, sensor.temperature + damage);
         state.damageFlashRemaining = .45;
         state.lastAnodeDamage = damage;
+        soundManager.playEvent("damage");
         state.detectionStatus = `ANODE DISCHARGE · +${damage}°C`;
       }
     }
@@ -1451,6 +1577,7 @@
       Boolean(state.switches[0] && state.switches[0].active));
     if (!wasOverheated && sensor.overheated) {
       inputManager.clearActivation();
+      soundManager.playEvent("overheat");
       state.detectionStatus = "OVERHEAT LOCKOUT · COOLING REQUIRED";
     } else if (wasOverheated && !sensor.overheated) {
       state.detectionStatus = "SENSOR RECOVERED · READY";
@@ -2259,6 +2386,7 @@
     settings.musicEnabled = !settings.musicEnabled;
     saveSettings();
     updateSettingsUI();
+    soundManager.syncMusic(state.screen === GAME_STATES.PLAYING);
   });
   elements.effectsToggle.addEventListener("click", () => {
     settings.effectsEnabled = !settings.effectsEnabled;
@@ -2269,7 +2397,9 @@
     settings.masterVolume = Number(elements.volumeSlider.value);
     saveSettings();
     updateSettingsUI();
+    soundManager.syncMusic(state.screen === GAME_STATES.PLAYING);
   });
+  elements.resetProgressButton.addEventListener("click", resetSavedProgress);
   document.querySelector("#pauseButton").addEventListener("click", () => {
     inputManager.clearHeld();
     setScreen(GAME_STATES.PAUSED);
@@ -2282,10 +2412,8 @@
     inputManager.clearHeld();
     setScreen(GAME_STATES.MAIN_MENU);
   });
-  elements.resultMenuButton.addEventListener("click", () => {
-    if ([GAME_STATES.LEVEL_COMPLETED, GAME_STATES.VICTORY].includes(state.screen)) startLevel(state.levelIndex);
-    else setScreen(GAME_STATES.MAIN_MENU);
-  });
+  elements.resultReplayButton.addEventListener("click", () => startLevel(state.levelIndex));
+  elements.resultMenuButton.addEventListener("click", () => setScreen(GAME_STATES.MAIN_MENU));
 
   resizeCanvas();
   updateSettingsUI();
