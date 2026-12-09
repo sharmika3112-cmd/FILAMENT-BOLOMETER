@@ -26,10 +26,10 @@
   ];
   const LEVELS = [
     { id: 1, title: "SENSOR TRAINING", difficulty: "EASY", description: "Learn to aim, scan, and map a single hidden heat source.", duration: 90, targetCount: 1, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 10, sustainedHeatBonus: 6, rampSeconds: 8, anodeHeatRate: 5, coolRate: 10, activeCoolingRate: 8, recoveryBoost: 16, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .08, warning: .65, danger: .78, dangerDuration: 2.5, dangerRadius: 1.8, damage: 18 } },
-    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, recoveryBoost: 15, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2.2, max: 100 }, anodeConfig: { heatRate: .22, coolRate: .07, warning: .64, danger: .8, dangerDuration: 2.8, dangerRadius: 1.9, damage: 20 } },
+    { id: 2, title: "DUAL TARGET CHAMBER", difficulty: "EASY+", description: "Locate two separate signatures in one chamber.", duration: 100, targetCount: 2, anodeCount: 1, empEnabled: false, empConfig: { enabled: false }, temperature: { ambient: 22, heatRate: 11, sustainedHeatBonus: 7, rampSeconds: 7, anodeHeatRate: 5, coolRate: 9, activeCoolingRate: 8, recoveryBoost: 15, warning: 65, critical: 90, recovery: 58, lockoutSeconds: 2.2, max: 100 }, anodeConfig: { heatRate: .22, coolRate: .07, warning: .64, danger: .8, dangerDuration: 2.8, dangerRadius: 1.9, damage: 20 } },
     { id: 3, title: "OVERHEAT PROTOCOL", difficulty: "MEDIUM", description: "Manage sensor heat while mapping multiple targets.", duration: 105, targetCount: 2, anodeCount: 2, empEnabled: false, temperature: { ambient: 22, heatRate: 12, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 6, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 88, recovery: 56, lockoutSeconds: 2.5, max: 100 }, anodeConfig: { heatRate: .25, coolRate: .05, warning: .6, danger: .78, dangerDuration: 3, dangerRadius: 2, damage: 22 } },
-    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 86, recovery: 55, lockoutSeconds: 2.8, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .05, warning: .58, danger: .76, dangerDuration: 3.2, dangerRadius: 2.1, damage: 24 } },
-    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, recoveryBoost: 12, warning: 60, critical: 84, recovery: 54, lockoutSeconds: 3, max: 100 }, anodeConfig: { heatRate: .28, coolRate: .04, warning: .55, danger: .74, dangerDuration: 3.5, dangerRadius: 2.2, damage: 26 } }
+    { id: 4, title: "EMP DISTORTION", difficulty: "MEDIUM+", description: "Track the signal while EMP pulses disrupt controls.", duration: 110, targetCount: 3, anodeCount: 2, empEnabled: true, empConfig: { enabled: true, firstPulseAt: 12, intervals: [17, 13, 19, 12], duration: 2.5, warningLead: 2 }, temperature: { ambient: 22, heatRate: 13, sustainedHeatBonus: 8, rampSeconds: 6, anodeHeatRate: 7, coolRate: 8, activeCoolingRate: 8, recoveryBoost: 14, warning: 62, critical: 86, recovery: 55, lockoutSeconds: 2.8, max: 100 }, anodeConfig: { heatRate: .24, coolRate: .05, warning: .58, danger: .76, dangerDuration: 3.2, dangerRadius: 2.1, damage: 24 } },
+    { id: 5, title: "THE FINAL SPECTRUM", difficulty: "ADVANCED", description: "Face the full spectrum of targets and chamber hazards.", duration: 120, targetCount: 4, anodeCount: 3, empEnabled: true, empConfig: { enabled: true, firstPulseAt: 9, intervals: [12, 10, 8, 14, 9], duration: 3, warningLead: 2.2 }, temperature: { ambient: 22, heatRate: 14, sustainedHeatBonus: 9, rampSeconds: 5, anodeHeatRate: 8, coolRate: 7, activeCoolingRate: 8, recoveryBoost: 12, warning: 60, critical: 84, recovery: 54, lockoutSeconds: 3, max: 100 }, anodeConfig: { heatRate: .28, coolRate: .04, warning: .55, danger: .74, dangerDuration: 3.5, dangerRadius: 2.2, damage: 26 } }
   ];
   const ENVIRONMENT_THEMES = [
     { layout: "clean", background: ["#0b202b", "#071018"], glow: "rgba(59, 182, 183, .18)", accent: "#62f4e3", secondary: "#389fff", warm: "#ff9a57", warning: "#ff765e", particles: "#76f8e9" },
@@ -533,6 +533,53 @@
     }
   }
 
+  class EMPManager {
+    configure(config = { enabled: false }) {
+      this.config = config;
+      this.elapsed = 0;
+      this.active = false;
+      this.remaining = 0;
+      this.warningActive = false;
+      this.patternIndex = 0;
+      this.nextAt = config.enabled ? config.firstPulseAt : Infinity;
+      this.lastSwitch = null;
+    }
+
+    update(dt) {
+      const events = { warning: false, started: false, ended: false };
+      if (!this.config.enabled) return events;
+
+      this.elapsed += dt;
+      if (this.active) {
+        this.remaining = Math.max(0, this.remaining - dt);
+        if (this.remaining === 0) {
+          this.active = false;
+          this.nextAt += this.config.intervals[this.patternIndex % this.config.intervals.length];
+          this.patternIndex += 1;
+          events.ended = true;
+        }
+      }
+
+      if (!this.active && !this.warningActive
+        && this.elapsed >= this.nextAt - this.config.warningLead
+        && this.elapsed < this.nextAt) {
+        this.warningActive = true;
+        events.warning = true;
+      }
+      if (!this.active && this.elapsed >= this.nextAt) {
+        this.active = true;
+        this.warningActive = false;
+        this.remaining = this.config.duration;
+        events.started = true;
+      }
+      return events;
+    }
+
+    getWarningRemaining() {
+      return this.warningActive ? Math.max(0, this.nextAt - this.elapsed) : 0;
+    }
+  }
+
   const canvas = document.querySelector("#gameCanvas");
   const ctx = canvas.getContext("2d");
   const settings = loadSettings();
@@ -614,7 +661,7 @@
     mappedSources: 0,
     anodes: [],
     switches: [],
-    emp: { active: false, nextAt: 0, remaining: 0, lastSwitch: null },
+    emp: new EMPManager(),
     keys: new Set(),
     pointer: { x: 0, y: 0, clientX: 0, clientY: 0, inside: false },
     dimensions: { width: 0, height: 0, dpr: 1 },
@@ -988,7 +1035,8 @@
     state.mappedSources = 0;
     state.detectionStatus = "AIM AT A SIGNATURE";
     state.beatFlash = 0;
-    state.emp = { active: false, nextAt: level.empEnabled ? 12 : Infinity, remaining: 0, lastSwitch: null };
+    state.emp.configure(level.empConfig || { enabled: level.empEnabled, firstPulseAt: 12,
+      intervals: [17], duration: 2.5, warningLead: 2 });
   }
 
   function startLevel(index) {
@@ -1256,21 +1304,7 @@
     rhythmManager.update(dt);
     if (state.screen !== GAME_STATES.PLAYING) return;
 
-    if (level.empEnabled && state.elapsed >= state.emp.nextAt) {
-      state.emp.active = true;
-      state.emp.remaining = 2.5;
-      state.switches.forEach((labSwitch) => {
-        labSwitch.locked = labSwitch.id === state.emp.lastSwitch;
-      });
-      state.emp.nextAt = state.elapsed + 17;
-    }
-    if (state.emp.active) {
-      state.emp.remaining -= dt;
-      if (state.emp.remaining <= 0) {
-        state.emp.active = false;
-        state.switches.forEach((labSwitch) => { labSwitch.locked = false; });
-      }
-    }
+    state.emp.update(dt);
 
     const sensor = state.sensor;
     sensor.update(dt, state.keys, state.pointer, state.dimensions.width, state.dimensions.height);
