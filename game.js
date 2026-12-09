@@ -15,6 +15,7 @@
 
   const STORAGE_KEY = "vacuumPulseProgress";
   const SETTINGS_STORAGE_KEY = "vacuumPulseSettings";
+  const RESULTS_STORAGE_KEY = "vacuumPulseResults";
   const DEFAULT_SETTINGS = { musicEnabled: true, effectsEnabled: true, masterVolume: 70 };
   const RHYTHM_CONFIGS = [
     { intervalsMs: [1800], perfectWindowMs: 100, goodWindowMs: 250, maxMultiplier: 2 },
@@ -418,6 +419,7 @@
     rhythmMultiplier: document.querySelector("#rhythmMultiplier"),
     rhythmStats: document.querySelector("#rhythmStats"),
     rhythmScore: document.querySelector("#rhythmScore"),
+    rhythmTotalScore: document.querySelector("#rhythmTotalScore"),
     rhythmCombo: document.querySelector("#rhythmCombo"),
     rhythmBestCombo: document.querySelector("#rhythmBestCombo"),
     hudTargets: document.querySelector("#hudTargets"),
@@ -451,12 +453,14 @@
     levelIndex: 0,
     environmentLevelIndex: 0,
     unlockedLevel: loadProgress(),
+    levelResults: loadLevelResults(),
     score: 0,
     detectionStatus: "AIM AT A SIGNATURE",
     remaining: LEVELS[0].duration,
     elapsed: 0,
     lastFrame: 0,
     beatFlash: 0,
+    scoreFlashRemaining: 0,
     sensor: new Sensor(0, 0),
     sources: [],
     mappedSources: 0,
@@ -679,6 +683,31 @@
     }
   }
 
+  function loadLevelResults() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(RESULTS_STORAGE_KEY) || "null");
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
+      const results = {};
+      LEVELS.forEach((level) => {
+        const record = saved[level.id];
+        if (!record || typeof record !== "object" || Array.isArray(record)) return;
+        const count = (value, maximum = Number.MAX_SAFE_INTEGER) => Number.isFinite(value)
+          ? Math.min(maximum, Math.max(0, Math.floor(value)))
+          : 0;
+        results[level.id] = {
+          bestScore: count(record.bestScore),
+          bestCombo: count(record.bestCombo),
+          bestCoverage: count(record.bestCoverage, 100),
+          completions: count(record.completions)
+        };
+      });
+      return results;
+    } catch (error) {
+      console.warn("Unable to read saved Vacuum Pulse results.", error);
+      return {};
+    }
+  }
+
   function loadSettings() {
     try {
       const saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || "null");
@@ -720,6 +749,30 @@
     } catch (error) {
       console.warn("Unable to save Vacuum Pulse progress.", error);
     }
+  }
+
+  function saveLevelResult(completed) {
+    const levelId = LEVELS[state.levelIndex].id;
+    const previous = state.levelResults[levelId] || {
+      bestScore: 0,
+      bestCombo: 0,
+      bestCoverage: 0,
+      completions: 0
+    };
+    const currentScore = state.score + rhythmManager.score;
+    const result = {
+      bestScore: Math.max(previous.bestScore, currentScore),
+      bestCombo: Math.max(previous.bestCombo, rhythmManager.bestCombo),
+      bestCoverage: Math.max(previous.bestCoverage, heatMapManager.getCoverage()),
+      completions: previous.completions + (completed ? 1 : 0)
+    };
+    state.levelResults[levelId] = result;
+    try {
+      localStorage.setItem(RESULTS_STORAGE_KEY, JSON.stringify(state.levelResults));
+    } catch (error) {
+      console.warn("Unable to save Vacuum Pulse results.", error);
+    }
+    return result;
   }
 
   function setScreen(next) {
@@ -779,6 +832,7 @@
     state.levelIndex = index;
     state.environmentLevelIndex = index;
     state.score = 0;
+    state.scoreFlashRemaining = 0;
     state.remaining = level.duration;
     state.elapsed = 0;
     state.sensor.reset(0.28, 0.57);
@@ -835,6 +889,9 @@
     elements.hudLevel.textContent = `0${level.id} / 05`;
     elements.hudTitle.textContent = level.title;
     elements.hudScore.textContent = String(state.score + rhythmManager.score).padStart(6, "0");
+    elements.hudScore.classList.toggle("is-score-flash", state.scoreFlashRemaining > 0);
+    elements.rhythmTotalScore.textContent = `TOTAL ${String(state.score + rhythmManager.score).padStart(6, "0")}`;
+    elements.rhythmTotalScore.classList.toggle("is-score-flash", state.scoreFlashRemaining > 0);
     const seconds = Math.max(0, Math.ceil(state.remaining));
     elements.hudTimer.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
     const angle = Math.round(((state.sensor.angle * 180 / Math.PI) % 360 + 360) % 360);
@@ -862,7 +919,10 @@
     if (rhythmManager.lastResult === "MISS" && rhythmManager.lastOffsetMs === null) {
       state.detectionStatus = "MISSED PULSE · NO PROGRESS";
     }
-    elements.hudTargets.textContent = `${String(state.mappedSources).padStart(2, "0")} / ${String(state.sources.length).padStart(2, "0")}`;
+    const detectionPercent = state.sources.length
+      ? Math.round(state.mappedSources / state.sources.length * 100)
+      : 0;
+    elements.hudTargets.textContent = `${String(state.mappedSources).padStart(2, "0")} / ${String(state.sources.length).padStart(2, "0")} · ${detectionPercent}%`;
     elements.hudDetectionStatus.textContent = state.detectionStatus;
     elements.hudDetectionStatus.classList.toggle("is-detected", state.sources.some((source) => source.revealed));
     elements.hudDetectionStatus.classList.toggle("is-complete", state.sources.length > 0 && state.mappedSources === state.sources.length);
@@ -896,12 +956,13 @@
 
   function finishLevel() {
     const completedLevel = LEVELS[state.levelIndex];
+    const result = saveLevelResult(true);
     inputManager.clearHeld();
     saveProgress(completedLevel.id + 1);
     setScreen(GAME_STATES.LEVEL_COMPLETED);
     elements.resultEyebrow.innerHTML = '<span class="eyebrow-line"></span> CHAMBER REPORT';
     elements.resultTitle.innerHTML = "SPECTRUM<br><span>MAPPED</span>";
-    elements.resultCopy.textContent = `${completedLevel.title} complete. Total score ${String(state.score + rhythmManager.score).padStart(6, "0")}; rhythm ${String(rhythmManager.score).padStart(6, "0")}; best combo ${rhythmManager.bestCombo}. Progress saved; additional chambers are coming soon.`;
+    elements.resultCopy.textContent = `${completedLevel.title} complete. Total score ${String(state.score + rhythmManager.score).padStart(6, "0")}; rhythm ${String(rhythmManager.score).padStart(6, "0")}; best combo ${rhythmManager.bestCombo}. Personal best ${String(result.bestScore).padStart(6, "0")} · ${result.bestCombo} combo · ${result.bestCoverage}% surveyed · ${result.completions} completions. Progress saved; additional chambers are coming soon.`;
     elements.resultPrimary.textContent = "RETURN TO ARCHIVE";
     elements.resultPrimary.onclick = () => {
       renderLevelList();
@@ -910,11 +971,12 @@
   }
 
   function endGame(reason) {
+    const result = saveLevelResult(false);
     inputManager.clearHeld();
     setScreen(GAME_STATES.GAME_OVER);
     elements.resultEyebrow.innerHTML = '<span class="eyebrow-line"></span> SIGNAL LOST';
     elements.resultTitle.innerHTML = "SCAN<br><span>ABORTED</span>";
-    elements.resultCopy.textContent = `${reason} Your current spectrum score was ${String(state.score + rhythmManager.score).padStart(6, "0")}.`;
+    elements.resultCopy.textContent = `${reason} Your current spectrum score was ${String(state.score + rhythmManager.score).padStart(6, "0")}. Personal best ${String(result.bestScore).padStart(6, "0")} · ${result.bestCombo} combo · ${result.bestCoverage}% surveyed.`;
     elements.resultPrimary.innerHTML = 'RETRY CHAMBER <span>↗</span>';
     elements.resultPrimary.onclick = () => startLevel(state.levelIndex);
   }
@@ -956,15 +1018,25 @@
 
     const mapped = source.addProgress(quality);
     heatMapManager.revealSource(source);
+    const basePoints = mapped
+      ? state.sensor.gain ? 1500 : 1000
+      : state.sensor.gain ? 150 : 100;
+    const points = calculateScanPoints(basePoints, quality);
+    state.score += points;
+    state.scoreFlashRemaining = 0.55;
     if (mapped) {
       state.mappedSources += 1;
-      state.score += state.sensor.gain ? 1500 : 1000;
-      state.detectionStatus = "HEAT SIGNATURE MAPPED";
+      state.detectionStatus = `HEAT SIGNATURE MAPPED · +${points} PTS`;
       if (state.mappedSources === state.sources.length) finishLevel();
     } else {
-      state.score += state.sensor.gain ? 150 : 100;
-      state.detectionStatus = `${quality} LOCK · ${source.progress}/${source.requiredProgress} PROGRESS`;
+      state.detectionStatus = `${quality} LOCK · ${source.progress}/${source.requiredProgress} · +${points} PTS`;
     }
+  }
+
+  function calculateScanPoints(basePoints, quality) {
+    const accuracyBonus = quality === "PERFECT" ? Math.round(basePoints * 0.5) : 0;
+    const comboBonus = Math.round(basePoints * (rhythmManager.multiplier - 1));
+    return basePoints + accuracyBonus + comboBonus;
   }
 
   function activateSwitch(key) {
@@ -992,6 +1064,7 @@
     state.elapsed += dt;
     state.remaining -= dt;
     state.beatFlash = Math.max(0, state.beatFlash - dt);
+    state.scoreFlashRemaining = Math.max(0, state.scoreFlashRemaining - dt);
     rhythmManager.update(dt);
     if (state.screen !== GAME_STATES.PLAYING) return;
 
